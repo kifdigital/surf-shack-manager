@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="es-419">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Surf Shack Manager — Captura</title>
+  <meta name="theme-color" content="#05616c">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Surf Shack">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>🏄 Surf Shack Manager</h1>
+    <p>Captura manual de notas, comisiones y cierre mensual</p>
+  </div>
+  <div id="sessionBox" class="session hidden">
+    <div><strong id="profileName"></strong><br><span id="profileRole" class="muted"></span></div>
+    <button id="logoutBtn" type="button" class="secondary">Cerrar sesión</button>
+  </div>
+</header>
+
+<main>
+  <div id="globalMessage" class="message hidden" role="status"></div>
+
+  <!-- Configuración -->
+  <section id="configSection" class="card">
+    <h2>1. Conectar con Supabase</h2>
+    <p>En Supabase ve a <strong>Settings → API</strong> (o <strong>Project Settings → API</strong>) y copia:</p>
+    <ul>
+      <li><strong>Project URL</strong></li>
+      <li><strong>anon / publishable key</strong></li>
+    </ul>
+    <div class="alert danger">
+      ⚠️ <strong>Nunca pegues la clave <code>service_role</code> ni una clave secreta.</strong>
+      Esta app la rechaza. Solo usa la clave pública <strong>anon/publishable</strong>.
+      Los datos se guardan únicamente en el <code>localStorage</code> de este navegador.
+    </div>
+    <form id="configForm">
+      <label>Project URL
+        <input id="projectUrl" type="url" inputmode="url" placeholder="https://tu-proyecto.supabase.co" required>
+      </label>
+      <label>Anon / publishable key
+        <input id="anonKey" type="password" autocomplete="off" placeholder="Clave pública anon o publishable" required>
+      </label>
+      <div class="actions">
+        <button type="submit">Guardar y conectar</button>
+        <button id="clearConfigBtn" type="button" class="secondary">Borrar configuración</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Login -->
+  <section id="loginSection" class="card hidden">
+    <h2>2. Iniciar sesión</h2>
+    <p class="muted">Usa el correo y la contraseña de tu cuenta del surf shack.</p>
+    <form id="loginForm">
+      <label>Correo
+        <input id="loginEmail" type="email" autocomplete="username" required>
+      </label>
+      <label>Contraseña
+        <input id="loginPassword" type="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <div id="appSection" class="hidden">
+    <nav class="tabs" aria-label="Secciones">
+      <button type="button" data-tab="capture" class="tab active">Capturar nota</button>
+      <button type="button" data-tab="notes" class="tab">Notas recientes</button>
+      <button type="button" data-tab="closure" class="tab admin-only hidden">Cierre mensual</button>
+      <button type="button" data-tab="account" class="tab">Mi cuenta</button>
+    </nav>
+
+    <!-- Captura -->
+    <section id="tab-capture" class="card tab-panel">
+      <h2 id="captureTitle">Captura manual</h2>
+      <p class="muted">La captura manual siempre está disponible. Revisa los datos antes de guardar; el servidor calcula el total y la comisión oficiales.</p>
+
+      <div class="photo-box">
+        <h3>📷 Foto de la nota — paso siguiente</h3>
+        <p>Por ahora puedes tomar o elegir la foto para verla mientras capturas. <strong>Todavía no se sube a Storage ni se lee con OCR</strong>; eso queda para la siguiente entrega.</p>
+        <label class="file-label">Tomar o elegir foto
+          <input id="photoInput" type="file" accept="image/*" capture="environment">
+        </label>
+        <img id="photoPreview" class="photo-preview hidden" alt="Vista previa de la nota en papel">
+        <button id="removePhotoBtn" type="button" class="secondary hidden">Quitar foto de la vista previa</button>
+      </div>
+
+      <form id="noteForm" novalidate>
+        <div class="grid two">
+          <label>Fecha de venta *
+            <input id="saleDate" type="date" required>
+          </label>
+          <label>Número de nota *
+            <input id="noteNumber" type="text" autocomplete="off" placeholder="Ej. 0072" required>
+          </label>
+          <label>Folio del hotel
+            <input id="voucherNumber" type="text" inputmode="numeric" autocomplete="off" placeholder="Número manuscrito arriba a la izquierda">
+          </label>
+          <label>Habitación / Room
+            <input id="roomNumber" type="text" autocomplete="off" placeholder="Ej. 2570">
+          </label>
+        </div>
+        <label>Nombre del cliente
+          <input id="customerName" type="text" autocomplete="off" placeholder="Como aparece en la nota">
+        </label>
+
+        <div class="section-head">
+          <h3>Renglones</h3>
+          <button id="addItemBtn" type="button" class="secondary">+ Agregar renglón</button>
+        </div>
+        <p class="muted small">Elige un concepto de la lista o déjalo en Manual y escribe el concepto. El subtotal se calcula así: <strong>cantidad × tiempo que se cobra × precio por ese tiempo</strong>. Ejemplo: 2 boogies × 1 hora × $300 = $600. En un tour o clase de precio fijo, deja el tiempo en 1.</p>
+        <div id="itemsContainer"></div>
+
+        <div id="editReasonBox" class="hidden">
+          <label>Motivo de la corrección *
+            <input id="changeReason" type="text" placeholder="Ej. Se corrigió el precio según la nota en papel">
+          </label>
+        </div>
+
+        <div class="summary" aria-live="polite">
+          <h3>Vista previa estimada</h3>
+          <div id="summaryLines"></div>
+          <p class="muted small">Estimación en pantalla con 10% servicios/renta/clases, 5% productos y 20% viajes. El cálculo oficial lo hace Supabase al guardar.</p>
+        </div>
+
+        <div class="actions">
+          <button id="saveNoteBtn" type="submit">Guardar nota</button>
+          <button id="resetFormBtn" type="button" class="secondary">Limpiar / cancelar edición</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Notas -->
+    <section id="tab-notes" class="card tab-panel hidden">
+      <div class="section-head">
+        <h2>Notas recientes</h2>
+        <button id="refreshNotesBtn" type="button" class="secondary">Actualizar</button>
+      </div>
+      <p class="muted">Se muestran las 50 notas más recientes por fecha de venta y creación. Las canceladas se conservan en el historial y no cuentan en el cierre.</p>
+      <div id="notesList"></div>
+    </section>
+
+    <!-- Cierre -->
+    <section id="tab-closure" class="card tab-panel hidden">
+      <h2>Cierre mensual</h2>
+      <p class="muted">Solo el administrador puede generarlo. Si el mes ya tenía cierre y nada cambió, Supabase devuelve la misma versión; si cambió, crea una versión nueva.</p>
+      <form id="closureForm">
+        <label>Mes a cerrar
+          <input id="closureMonth" type="month" required>
+        </label>
+        <div class="actions">
+          <button type="submit">Generar cierre</button>
+          <button id="downloadClosureXlsxBtn" type="button" class="secondary">Descargar Excel (XLSX)</button>
+        </div>
+        <p class="muted small">El Excel se puede descargar sin generar el cierre antes. Exporta las notas activas actuales del mes elegido, en el formato de comisiones de siempre; las canceladas no entran.</p>
+      </form>
+      <div id="closureResult"></div>
+    </section>
+
+    <!-- Cuenta -->
+    <section id="tab-account" class="card tab-panel hidden">
+      <h2>Mi cuenta</h2>
+      <p id="accountInfo"></p>
+      <h3>Cambiar mi contraseña</h3>
+      <p class="muted">Pedro y Omar: aquí cambian la contraseña temporal por una propia.</p>
+      <form id="passwordForm">
+        <label>Nueva contraseña
+          <input id="newPassword" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <label>Repetir nueva contraseña
+          <input id="newPassword2" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <button type="submit">Cambiar contraseña</button>
+      </form>
+      <hr>
+      <button id="changeConfigBtn" type="button" class="secondary">Cambiar conexión de Supabase</button>
+    </section>
+  </div>
+</main>
+
+<template id="itemTemplate">
+  <fieldset class="item-card">
+    <legend>Renglón <span class="item-index"></span></legend>
+    <label>Elige de la lista o captura manual
+      <select class="item-source"></select>
+    </label>
+    <div class="grid two">
+      <label>Categoría *
+        <select class="item-category" required>
+          <option value="services">Servicios / renta / clases — 10%</option>
+          <option value="products">Productos / artículos — 5%</option>
+          <option value="trips">Viajes — 20%</option>
+          <option value="non_commissionable">NC — No comisionable (daño / reparación) — 0%</option>
+        </select>
+      </label>
+      <label>Nombre del concepto *
+        <input class="item-name" type="text" required placeholder="Ej. Boogie 1 hora">
+      </label>
+      <label>Cantidad *
+        <input class="item-quantity" type="number" min="1" step="1" value="1" inputmode="numeric" required>
+      </label>
+      <label>Precio por hora / día / tour / pieza (MXN) *
+        <input class="item-price" type="number" min="0" step="0.01" required placeholder="0.00">
+      </label>
+      <label>Tiempo que se cobra *
+        <input class="item-duration-value" type="number" min="0.5" step="0.5" value="1" inputmode="decimal" required>
+      </label>
+      <label>Unidad del tiempo *
+        <select class="item-duration-unit">
+          <option value="fixed">Tour / clase / pieza (precio fijo)</option>
+          <option value="hour" selected>Hora(s)</option>
+          <option value="day">Día(s)</option>
+          <option value="week">Semana(s)</option>
+          <option value="person">Persona(s)</option>
+        </select>
+      </label>
+    </div>
+    <div class="item-footer">
+      <strong class="item-subtotal">Subtotal: $0.00</strong>
+      <span class="item-commission muted"></span>
+      <button type="button" class="remove-item danger-outline">Quitar renglón</button>
+    </div>
+  </fieldset>
+</template>
+
+<script src="app.js"></script>
+<script>
+  // Instalable (PWA) solo cuando se sirve por HTTPS o localhost.
+  // Abierta como archivo local sigue funcionando igual, sin service worker.
+  if ('serviceWorker' in navigator &&
+      (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+</script>
+</body>
+</html>
