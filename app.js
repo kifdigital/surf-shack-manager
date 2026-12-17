@@ -357,6 +357,16 @@ function validateNoteForm() {
   return items.map(({ _line_total, _commission, _card, ...item }) => item);
 }
 
+
+function compareNoteNumber(a, b) {
+  const na = parseInt(String(a.note_number || '').replace(/\D/g, ''), 10);
+  const nb = parseInt(String(b.note_number || '').replace(/\D/g, ''), 10);
+  const aNum = Number.isFinite(na), bNum = Number.isFinite(nb);
+  if (aNum && bNum && na !== nb) return na - nb;
+  if (aNum !== bNum) return aNum ? -1 : 1;
+  return String(a.note_number || '').localeCompare(String(b.note_number || ''));
+}
+
 /* ---------------- Notas recientes ---------------- */
 async function loadNotes() {
   if (!supabaseClient || !currentUser) return;
@@ -372,7 +382,7 @@ async function loadNotes() {
     list.innerHTML = `<div class="alert danger">No se pudieron cargar las notas: ${escapeHtml(friendlyError(error))}</div>`;
     return;
   }
-  notesCache = notes || [];
+  notesCache = (notes || []).slice().sort((a, b) => compareNoteNumber(b, a));
   if (!notesCache.length) {
     list.innerHTML = '<p class="muted">Todavía no hay notas capturadas.</p>';
     return;
@@ -779,6 +789,7 @@ async function downloadClosureXlsx() {
       .order('sort_order', { ascending: true });
     if (itemsError) throw itemsError;
 
+    notes.sort(compareNoteNumber);
     const xlsx = buildClosureXlsx({ year, month, notes, itemsByNote: groupBy(items || [], 'note_id') });
     const blob = new Blob([xlsx], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const url = URL.createObjectURL(blob);

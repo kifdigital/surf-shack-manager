@@ -2,7 +2,7 @@
    Solo guarda en caché los archivos propios de la app para que abra rápido
    e instalable. Nunca cachea respuestas de Supabase ni datos de notas:
    todo lo que no sea de este mismo sitio va directo a la red. */
-const CACHE = 'surf-shack-v2';
+const CACHE = 'surf-shack-v3';
 const ARCHIVOS = [
   './',
   './index.html',
