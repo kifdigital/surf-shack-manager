@@ -326,10 +326,48 @@ function resetNoteForm() {
   addItem();
   $('editReasonBox').classList.add('hidden');
   $('changeReason').value = '';
+  const pi = $('photoInput'); if (pi) pi.value = '';
+  $('photoPreview').classList.add('hidden');
+  $('removePhotoBtn').classList.add('hidden');
   $('captureTitle').textContent = 'Captura manual';
   $('saveNoteBtn').textContent = 'Guardar nota';
   updateSummary();
 }
+
+/* ---------------- Foto de evidencia ---------------- */
+async function compressPhoto(file) {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const max = 1600;
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size < 1500000) return file;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.82));
+    return blob || file;
+  } catch { return file; }
+}
+async function uploadNotePhoto(note) {
+  const input = $('photoInput');
+  const file = input?.files?.[0];
+  if (!file) return null;
+  const blob = await compressPhoto(file);
+  const safe = String(note.note_number || 'nota').replace(/[^a-zA-Z0-9_-]/g, '');
+  const path = `${note.sale_date.slice(0,4)}/${note.sale_date.slice(5,7)}/${safe}-${Date.now()}.jpg`;
+  const { error } = await supabaseClient.storage.from('note-photos')
+    .upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  if (error) throw new Error(`No se pudo subir la foto de evidencia: ${friendlyError(error)}`);
+  return path;
+}
+async function viewNotePhoto(path) {
+  const { data, error } = await supabaseClient.storage.from('note-photos')
+    .createSignedUrl(path, 3600);
+  if (error || !data?.signedUrl) { showMessage('No se pudo abrir la foto de evidencia.', 'error'); return; }
+  window.open(data.signedUrl, '_blank');
+}
+
 function notePayload() {
   return {
     note_number: $('noteNumber').value.trim(),
@@ -456,6 +494,7 @@ async function loadNotes() {
       ${items.length ? `<ul>${items.map((i) => `<li>${escapeHtml(i.quantity)} × ${escapeHtml(i.item_name)} — ${money.format(Number(i.line_total || 0))} <span class="muted">(${CATEGORY_LABELS[i.category] || i.category}; comisión ${money.format(Number(i.commission_amount || 0))})</span></li>`).join('')}</ul>` : ''}
       ${shares.length ? `<p class="small"><strong>Reparto:</strong> ${shares.map((s) => `${escapeHtml(profileNames[s.profile_id] || 'Perfil')}: ${money.format(Number(s.share_amount || 0))}`).join(' · ')}</p>` : ''}
       ${cancelled && note.cancellation_reason ? `<p class="small"><strong>Motivo de cancelación:</strong> ${escapeHtml(note.cancellation_reason)}</p>` : ''}
+      ${note.photo_path ? `<div class="note-actions"><button type="button" class="secondary" data-view-photo="${escapeHtml(note.photo_path)}">📷 Ver foto de evidencia</button></div>` : ''}
       ${!cancelled ? `<div class="note-actions">
         <button type="button" class="secondary" data-edit-note="${note.id}">Corregir</button>
         <button type="button" class="danger-outline" data-cancel-note="${note.id}">Cancelar nota</button>
@@ -464,6 +503,7 @@ async function loadNotes() {
   }).join('');
 
   list.querySelectorAll('[data-edit-note]').forEach((btn) => btn.addEventListener('click', () => startEdit(btn.dataset.editNote, itemsByNote)));
+  list.querySelectorAll('[data-view-photo]').forEach((btn) => btn.addEventListener('click', () => viewNotePhoto(btn.dataset.viewPhoto)));
   list.querySelectorAll('[data-cancel-note]').forEach((btn) => btn.addEventListener('click', () => cancelNote(btn.dataset.cancelNote)));
 }
 function groupBy(rows, key) {
@@ -483,6 +523,9 @@ function startEdit(noteId, itemsByNote) {
   if (items.length) items.forEach((i) => addItem(i)); else addItem();
   $('editReasonBox').classList.remove('hidden');
   $('changeReason').value = '';
+  const pi = $('photoInput'); if (pi) pi.value = '';
+  $('photoPreview').classList.add('hidden');
+  $('removePhotoBtn').classList.add('hidden');
   $('captureTitle').textContent = `Corregir nota ${note.note_number}`;
   $('saveNoteBtn').textContent = 'Guardar corrección';
   switchTab('capture');
@@ -950,12 +993,14 @@ $('noteForm').addEventListener('submit', async (e) => {
   try {
     const items = validateNoteForm();
     const note = notePayload();
+    const uploadedPhotoPath = await uploadNotePhoto(note);
     let data;
     if (editingNoteId) {
       const reason = $('changeReason').value.trim();
       if (!reason) throw new Error('Para corregir una nota debes indicar el motivo.');
-      // No mandar photo_path al corregir: así el servidor conserva el valor actual.
+      // Sin foto nueva no se manda photo_path: el servidor conserva la actual.
       const { photo_path, ...noteWithoutPhoto } = note;
+      if (uploadedPhotoPath) noteWithoutPhoto.photo_path = uploadedPhotoPath;
       const res = await supabaseClient.rpc('ssm2_update_note', {
         p_note_id: editingNoteId,
         p_note: noteWithoutPhoto,
@@ -966,6 +1011,7 @@ $('noteForm').addEventListener('submit', async (e) => {
       data = res.data;
       showMessage(`Nota ${data.note_number} corregida. Total oficial ${money.format(Number(data.total_amount))}; comisión oficial ${money.format(Number(data.total_commission))}.${data.requires_new_closure_version ? ' Ese mes ya tenía cierre: genera una versión nueva.' : ''}`, 'success');
     } else {
+      note.photo_path = uploadedPhotoPath;
       const res = await supabaseClient.rpc('ssm2_create_note', {
         p_note: note,
         p_items: items
