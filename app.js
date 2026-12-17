@@ -920,11 +920,93 @@ function renderClosure(data) {
     <details><summary>Ver snapshot completo (JSON)</summary><pre>${escapeHtml(JSON.stringify(data.snapshot || data, null, 2))}</pre></details>`;
 }
 
+
+/* ---------------- Forecast de olas: Punta Burros ---------------- */
+const BURROS = { lat: 20.7508, lon: -105.4539 };
+function compass(deg) {
+  if (deg == null || !Number.isFinite(Number(deg))) return '—';
+  const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'];
+  return dirs[Math.round(Number(deg) / 22.5) % 16];
+}
+async function loadForecast() {
+  const box = $('forecastBox');
+  if (!box) return;
+  box.innerHTML = '<p class="muted">Cargando pronóstico de Punta Burros…</p>';
+  try {
+    const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${BURROS.lat}&longitude=${BURROS.lon}&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_level_height_msl,sea_surface_temperature&timezone=America%2FMexico_City&forecast_days=5`;
+    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${BURROS.lat}&longitude=${BURROS.lon}&hourly=wind_speed_10m,wind_direction_10m,precipitation_probability&timezone=America%2FMexico_City&forecast_days=5`;
+    const [marineRes, weatherRes] = await Promise.allSettled([fetch(marineUrl), fetch(weatherUrl)]);
+    if (marineRes.status !== 'fulfilled' || !marineRes.value.ok) throw new Error('marine');
+    const marine = await marineRes.value.json();
+    let weather = null;
+    if (weatherRes.status === 'fulfilled' && weatherRes.value.ok) weather = await weatherRes.value.json();
+    const h = marine.hourly || {};
+    const times = h.time || [];
+    const days = {};
+    times.forEach((t, i) => {
+      const day = t.slice(0, 10), hour = Number(t.slice(11, 13));
+      if (hour < 6 || hour > 19) return;
+      (days[day] ||= []).push(i);
+    });
+    const dayNames = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+    const today = todayLocalISO();
+    const avg = (arr) => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null;
+    const pick = (series, idxs) => idxs.map((i)=>series?.[i]).filter((v)=>v!=null && Number.isFinite(Number(v))).map(Number);
+    const rating = (waveM, periodS, windKmh) => {
+      let score = 0;
+      if (waveM >= 0.9) score += 2; else if (waveM >= 0.5) score += 1;
+      if (periodS >= 12) score += 2; else if (periodS >= 9) score += 1;
+      if (windKmh != null && windKmh > 25) score -= 1;
+      return score >= 4 ? ['Épico','#0a7d4f'] : score >= 3 ? ['Bueno','#1a9e6b'] : score >= 2 ? ['Regular','#d9a400'] : ['Flojo','#c0392b'];
+    };
+    box.innerHTML = Object.keys(days).sort().slice(0,5).map((day) => {
+      const idxs = days[day];
+      const swell = pick(h.swell_wave_height, idxs);
+      const wave = pick(h.wave_height, idxs);
+      const period = pick(h.swell_wave_period, idxs);
+      const swellDir = pick(h.swell_wave_direction, idxs);
+      const tide = pick(h.sea_level_height_msl, idxs);
+      const temp = pick(h.sea_surface_temperature, idxs);
+      const wind = weather ? pick(weather.hourly?.wind_speed_10m, idxs) : [];
+      const windDir = weather ? pick(weather.hourly?.wind_direction_10m, idxs) : [];
+      const rain = weather ? pick(weather.hourly?.precipitation_probability, idxs) : [];
+      const d = new Date(day + 'T12:00:00');
+      const label = day === today ? 'Hoy' : dayNames[d.getDay()];
+      const ft = (m) => m == null ? '—' : `${m.toFixed(1)} m (${(m*3.281).toFixed(1)} ft)`;
+      const maxWave = wave.length ? Math.max(...wave) : null;
+      const [rateLabel, rateColor] = rating(maxWave || 0, avg(period) || 0, wind.length ? avg(wind) : null);
+      const bars = idxs.map((i) => {
+        const w = Number(h.wave_height?.[i] || 0);
+        const hh = Math.max(8, Math.min(64, w * 42));
+        const hour = times[i].slice(11,13);
+        const [, c] = rating(w, Number(h.swell_wave_period?.[i] || 0), weather ? Number(weather.hourly?.wind_speed_10m?.[i]) : null);
+        return `<div class="fc-bar-wrap" title="${hour}:00 · ${w.toFixed(1)} m"><div class="fc-bar" style="height:${hh}px;background:${c}"></div><span>${hour}</span></div>`;
+      }).join('');
+      return `<div class="forecast-day">
+        <div class="fc-head"><h3>${label} ${day.slice(8,10)}/${day.slice(5,7)}</h3>
+        <span class="fc-badge" style="background:${rateColor}">${rateLabel}</span></div>
+        <div class="fc-big">🌊 ${ft(maxWave)}</div>
+        <div class="fc-bars">${bars}</div>
+        <div class="forecast-grid">
+          <span>Swell: <strong>${ft(swell.length?Math.max(...swell):null)}</strong> ${compass(avg(swellDir))}</span>
+          <span>Periodo: <strong>${period.length?avg(period).toFixed(0)+' s':'—'}</strong></span>
+          <span>Viento: <strong>${wind.length?avg(wind).toFixed(0)+' km/h '+compass(avg(windDir)):'sin datos'}</strong></span>
+          <span>Marea: <strong>${tide.length?Math.min(...tide).toFixed(1)+' a '+Math.max(...tide).toFixed(1)+' m':'—'}</strong></span>
+          <span>Lluvia: <strong>${rain.length?Math.max(...rain).toFixed(0)+'%':'—'}</strong></span>
+          <span>Agua: <strong>${temp.length?avg(temp).toFixed(0)+'°C':'—'}</strong></span>
+        </div></div>`;
+    }).join('') + '<p class="muted small">Barras por hora, de 6:00 a 19:00; el color es la calidad estimada. Fuente: Open-Meteo Marine/Weather.</p>';
+  } catch (e) {
+    box.innerHTML = '<p class="muted">No se pudo cargar el pronóstico. Revisa tu internet y toca Actualizar.</p>';
+  }
+}
+
 /* ---------------- Navegación ---------------- */
 function switchTab(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${name}`));
   loadMonthSummary();
+  if (name === 'forecast') loadForecast();
   if (name === 'notes') loadNotes().catch((e) => showMessage(friendlyError(e), 'error'));
 }
 
@@ -1029,6 +1111,7 @@ $('noteForm').addEventListener('submit', async (e) => {
 });
 
 $('refreshNotesBtn').addEventListener('click', () => loadNotes());
+$('refreshForecastBtn')?.addEventListener('click', () => loadForecast());
 
 $('closureForm').addEventListener('submit', async (e) => {
   e.preventDefault();

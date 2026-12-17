@@ -65,3 +65,15 @@ hr{border:0;border-top:1px solid var(--border);margin:22px 0}
 
 .month-summary{background:#eef8f9;border:1px solid var(--border);border-radius:12px;padding:10px 14px;margin:12px 0;font-size:.95rem}
 .month-summary strong{white-space:nowrap}
+
+.forecast-day{border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:10px 0;background:#f7fbfb}
+.forecast-day h3{margin:0 0 6px}
+.forecast-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;font-size:.95rem}
+
+.fc-head{display:flex;justify-content:space-between;align-items:center}
+.fc-badge{color:#fff;border-radius:999px;padding:3px 12px;font-weight:700;font-size:.85rem}
+.fc-big{font-size:1.7rem;font-weight:800;margin:4px 0 8px}
+.fc-bars{display:flex;align-items:flex-end;gap:3px;height:86px;border-bottom:2px solid var(--border);margin-bottom:10px}
+.fc-bar-wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.fc-bar{width:100%;border-radius:4px 4px 0 0;min-height:8px}
+.fc-bar-wrap span{font-size:.65rem;color:var(--muted,#666);margin-top:3px}

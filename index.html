@@ -77,6 +77,7 @@
       <button type="button" data-tab="capture" class="tab active">Capturar nota</button>
       <button type="button" data-tab="notes" class="tab">Notas recientes</button>
       <button type="button" data-tab="closure" class="tab admin-only hidden">Cierre mensual</button>
+      <button type="button" data-tab="forecast" class="tab">Forecast de olas</button>
       <button type="button" data-tab="account" class="tab">Mi cuenta</button>
     </nav>
     <div id="monthSummary" class="month-summary" aria-live="polite">Resumen del mes: cargando…</div>
@@ -149,6 +150,16 @@
       </div>
       <p class="muted">Se muestran las 50 notas más recientes por fecha de venta y creación. Las canceladas se conservan en el historial y no cuentan en el cierre.</p>
       <div id="notesList"></div>
+    </section>
+
+    <!-- Forecast -->
+    <section id="tab-forecast" class="card tab-panel hidden">
+      <div class="section-head">
+        <h2>Forecast de olas — Punta Burros</h2>
+        <button id="refreshForecastBtn" type="button" class="secondary">Actualizar</button>
+      </div>
+      <p class="muted">Pronóstico de modelo (Open-Meteo) para Punta Burros, Nayarit: hoy y los próximos 4 días. Es una referencia, no sustituye ver el mar.</p>
+      <div id="forecastBox"><p class="muted">Toca Actualizar para cargar el pronóstico.</p></div>
     </section>
 
     <!-- Cierre -->
