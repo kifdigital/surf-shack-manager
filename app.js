@@ -399,7 +399,7 @@ async function loadMonthSummary() {
     const cobrado = (notes||[]).reduce((a,n)=>a+Number(n.total_amount||0),0);
     const ventas = cobrado - nc;
     const comision = (notes||[]).reduce((a,n)=>a+Number(n.total_commission||0),0);
-    box.innerHTML = `<strong>${MONTH_NAMES[m]} ${y} al momento:</strong> Ventas <strong>${money.format(ventas)}</strong> · Comisión <strong>${money.format(comision)}</strong> · ${(notes||[]).length} nota(s) activa(s)${nc>0 ? ` · NC aparte ${money.format(nc)}` : ''}`;
+    box.innerHTML = `<strong>${MONTH_NAMES[m]} ${y} al momento:</strong> Ventas <strong>${money.format(ventas)}</strong> · Comisión <strong>${money.format(comision)}</strong> · A cada uno <strong>${money.format(comision/3)}</strong> · ${(notes||[]).length} nota(s) activa(s)${nc>0 ? ` · NC aparte ${money.format(nc)}` : ''}`;
   } catch (e) {
     box.textContent = 'Resumen del mes: no se pudo cargar.';
   }
