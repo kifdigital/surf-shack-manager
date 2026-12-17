@@ -959,6 +959,30 @@ async function loadForecast() {
       if (windKmh != null && windKmh > 25) score -= 1;
       return score >= 4 ? ['Épico','#0a7d4f'] : score >= 3 ? ['Bueno','#1a9e6b'] : score >= 2 ? ['Regular','#d9a400'] : ['Flojo','#c0392b'];
     };
+
+    const tideChart = (idxs) => {
+      const pts = idxs.map((i) => ({ hour: Number(times[i].slice(11,13)), v: Number(h.sea_level_height_msl?.[i]) }))
+        .filter((x) => Number.isFinite(x.v));
+      if (pts.length < 3) return '';
+      const min = Math.min(...pts.map(x=>x.v)), max = Math.max(...pts.map(x=>x.v));
+      const range = (max - min) || 1;
+      const W = 320, H = 74, pad = 8;
+      const xy = pts.map((x, k) => [pad + k * (W - pad*2) / (pts.length - 1), H - 18 - ((x.v - min) / range) * (H - 34)]);
+      const line = xy.map((c) => c.join(',')).join(' ');
+      const area = `${pad},${H-14} ${line} ${W-pad},${H-14}`;
+      const hi = pts.reduce((a,b)=> b.v > a.v ? b : a);
+      const lo = pts.reduce((a,b)=> b.v < a.v ? b : a);
+      const fmtH = (hh) => `${hh}:00`;
+      return `<div class="fc-tide"><div class="fc-tide-head"><span>🌙 Marea</span><span>Alta ${hi.v.toFixed(1)} m · ${fmtH(hi.hour)}</span><span>Baja ${lo.v.toFixed(1)} m · ${fmtH(lo.hour)}</span></div>
+      <svg viewBox="0 0 ${W} ${H}" class="fc-tide-svg" role="img" aria-label="Gráfica de marea del día">
+        <polygon points="${area}" fill="rgba(20,140,180,.18)"></polygon>
+        <polyline points="${line}" fill="none" stroke="#148cb4" stroke-width="2.5" stroke-linejoin="round"></polyline>
+        ${xy.map((c,k)=> (pts[k]===hi||pts[k]===lo) ? `<circle cx="${c[0]}" cy="${c[1]}" r="3.5" fill="#148cb4"></circle>` : '').join('')}
+        <text x="${pad}" y="${H-2}" font-size="9" fill="#667">6:00</text>
+        <text x="${W/2-12}" y="${H-2}" font-size="9" fill="#667">12:00</text>
+        <text x="${W-pad-24}" y="${H-2}" font-size="9" fill="#667">19:00</text>
+      </svg></div>`;
+    };
     box.innerHTML = Object.keys(days).sort().slice(0,5).map((day) => {
       const idxs = days[day];
       const swell = pick(h.swell_wave_height, idxs);
@@ -987,6 +1011,7 @@ async function loadForecast() {
         <span class="fc-badge" style="background:${rateColor}">${rateLabel}</span></div>
         <div class="fc-big">🌊 ${ft(maxWave)}</div>
         <div class="fc-bars">${bars}</div>
+        ${tideChart(idxs)}
         <div class="forecast-grid">
           <span>Swell: <strong>${ft(swell.length?Math.max(...swell):null)}</strong> ${compass(avg(swellDir))}</span>
           <span>Periodo: <strong>${period.length?avg(period).toFixed(0)+' s':'—'}</strong></span>
