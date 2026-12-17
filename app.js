@@ -136,7 +136,7 @@ async function refreshSession() {
   $('loginSection').classList.add('hidden');
   $('appSection').classList.remove('hidden');
   $('sessionBox').classList.remove('hidden');
-  await Promise.all([loadCatalog(), loadNotes()]);
+  await Promise.all([loadCatalog(), loadNotes(), loadMonthSummary()]);
   updateSummary();
 }
 async function loadProfile() {
@@ -358,6 +358,12 @@ function validateNoteForm() {
 }
 
 
+function compareNoteDateThenNumber(a, b) {
+  const da = String(a.sale_date || ''), db = String(b.sale_date || '');
+  if (da !== db) return da < db ? -1 : 1;
+  return compareNoteNumber(a, b);
+}
+
 function compareNoteNumber(a, b) {
   const na = parseInt(String(a.note_number || '').replace(/\D/g, ''), 10);
   const nb = parseInt(String(b.note_number || '').replace(/\D/g, ''), 10);
@@ -365,6 +371,38 @@ function compareNoteNumber(a, b) {
   if (aNum && bNum && na !== nb) return na - nb;
   if (aNum !== bNum) return aNum ? -1 : 1;
   return String(a.note_number || '').localeCompare(String(b.note_number || ''));
+}
+
+
+const MONTH_NAMES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+async function loadMonthSummary() {
+  const box = $('monthSummary');
+  if (!box || !supabaseClient || !currentUser) return;
+  try {
+    const now = new Date();
+    const y = now.getFullYear(), m = now.getMonth();
+    const start = `${y}-${String(m+1).padStart(2,'0')}-01`;
+    const endDate = new Date(y, m+1, 0);
+    const end = `${y}-${String(m+1).padStart(2,'0')}-${String(endDate.getDate()).padStart(2,'0')}`;
+    const { data: notes, error } = await supabaseClient.from('notes')
+      .select('id, total_amount, total_commission')
+      .eq('status','active').gte('sale_date', start).lte('sale_date', end);
+    if (error) throw error;
+    let nc = 0;
+    if (notes?.length) {
+      const { data: ncItems, error: ncError } = await supabaseClient.from('note_items')
+        .select('line_total').eq('category','non_commissionable')
+        .in('note_id', notes.map((n)=>n.id));
+      if (ncError) throw ncError;
+      nc = (ncItems||[]).reduce((a,i)=>a+Number(i.line_total||0),0);
+    }
+    const cobrado = (notes||[]).reduce((a,n)=>a+Number(n.total_amount||0),0);
+    const ventas = cobrado - nc;
+    const comision = (notes||[]).reduce((a,n)=>a+Number(n.total_commission||0),0);
+    box.innerHTML = `<strong>${MONTH_NAMES[m]} ${y} al momento:</strong> Ventas <strong>${money.format(ventas)}</strong> · Comisión <strong>${money.format(comision)}</strong> · ${(notes||[]).length} nota(s) activa(s)${nc>0 ? ` · NC aparte ${money.format(nc)}` : ''}`;
+  } catch (e) {
+    box.textContent = 'Resumen del mes: no se pudo cargar.';
+  }
 }
 
 /* ---------------- Notas recientes ---------------- */
@@ -382,7 +420,7 @@ async function loadNotes() {
     list.innerHTML = `<div class="alert danger">No se pudieron cargar las notas: ${escapeHtml(friendlyError(error))}</div>`;
     return;
   }
-  notesCache = (notes || []).slice().sort((a, b) => compareNoteNumber(b, a));
+  notesCache = (notes || []).slice().sort((a, b) => compareNoteDateThenNumber(b, a));
   if (!notesCache.length) {
     list.innerHTML = '<p class="muted">Todavía no hay notas capturadas.</p>';
     return;
@@ -465,6 +503,7 @@ async function cancelNote(noteId) {
     showMessage(`Nota ${data.note_number} cancelada.${data.requires_new_closure_version ? ' Ojo: ese mes ya tenía cierre; habrá que generar una versión nueva.' : ''}`, 'success');
     if (editingNoteId === noteId) resetNoteForm();
     await loadNotes();
+    loadMonthSummary();
   } catch (error) {
     showMessage(`No se pudo cancelar: ${friendlyError(error)}`, 'error');
   }
@@ -789,7 +828,7 @@ async function downloadClosureXlsx() {
       .order('sort_order', { ascending: true });
     if (itemsError) throw itemsError;
 
-    notes.sort(compareNoteNumber);
+    notes.sort(compareNoteDateThenNumber);
     const xlsx = buildClosureXlsx({ year, month, notes, itemsByNote: groupBy(items || [], 'note_id') });
     const blob = new Blob([xlsx], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const url = URL.createObjectURL(blob);
@@ -842,6 +881,7 @@ function renderClosure(data) {
 function switchTab(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${name}`));
+  loadMonthSummary();
   if (name === 'notes') loadNotes().catch((e) => showMessage(friendlyError(e), 'error'));
 }
 
@@ -936,6 +976,7 @@ $('noteForm').addEventListener('submit', async (e) => {
     }
     resetNoteForm();
     await loadNotes();
+    loadMonthSummary();
   } catch (error) {
     showMessage(`No se guardó: ${friendlyError(error)}`, 'error');
   } finally { btn.disabled = false; }

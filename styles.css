@@ -62,3 +62,6 @@ hr{border:0;border-top:1px solid var(--border);margin:22px 0}
   main{padding:10px}.card{padding:15px}
   .actions button{flex:1}
 }
+
+.month-summary{background:#eef8f9;border:1px solid var(--border);border-radius:12px;padding:10px 14px;margin:12px 0;font-size:.95rem}
+.month-summary strong{white-space:nowrap}
