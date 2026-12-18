@@ -194,6 +194,22 @@ function fillCatalogSelect(card, selectedId = '') {
   select.value = [...select.options].some((o) => o.value === current) ? current : '';
   card.dataset.catalogItemId = select.value;
 }
+
+/* Precios por día/semana conocidos (el catálogo trae precio por hora) */
+function priceForUnit(itemName, unit, hourPrice) {
+  const n = String(itemName || '').toLowerCase();
+  if (unit === 'day') {
+    if (n.includes('boogie')) return 600;
+    if (n.includes('tabla') || n.includes('surfboard')) return 900;
+    if (n.includes('sup') || n.includes('paddle')) return 1600;
+  }
+  if (unit === 'week') {
+    if (n.includes('tabla') || n.includes('surfboard')) return 4500;
+  }
+  if (unit === 'hour') return hourPrice;
+  return null;
+}
+
 function addItem(prefill = {}) {
   const node = $('itemTemplate').content.firstElementChild.cloneNode(true);
   $('itemsContainer').appendChild(node);
@@ -216,6 +232,15 @@ function addItem(prefill = {}) {
       node.querySelector('.item-duration-unit').value =
         (item.pricing_type === 'hourly' || item.pricing_type === 'tiered') ? 'hour' : 'fixed';
     }
+    updateSummary();
+  });
+
+  node.querySelector('.item-duration-unit').addEventListener('change', (e) => {
+    const item = catalogItems.find((i) => i.id === node.dataset.catalogItemId);
+    const name = item?.name || node.querySelector('.item-name').value;
+    const hourPrice = item ? Number(item.default_unit_price || 0) : null;
+    const p = priceForUnit(name, e.target.value, hourPrice);
+    if (p != null) node.querySelector('.item-price').value = Number(p).toFixed(2);
     updateSummary();
   });
   node.querySelector('.item-category').addEventListener('change', (e) => {
