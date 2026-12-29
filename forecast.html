@@ -1,0 +1,3331 @@
+<!doctype html>
+<html lang="es-MX"><head>
+
+  <meta charset="UTF-8">
+  <script>if (new URLSearchParams(location.search).get('embed') === '1') document.documentElement.classList.add('embed');</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Forecast Bahía de Banderas</title>
+  <meta name="description" content="Pronóstico visual de surf y mareas para los puntos locales de Bahía de Banderas, México. Datos reales de Open-Meteo, sin registro ni base de datos.">
+  <meta property="og:title" content="Forecast Bahía de Banderas">
+  <meta property="og:description" content="Pronóstico de surf y mareas para los 9 puntos provisionales de Bahía de Banderas, México.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>
+    :root {
+      --bg: #f3f7f7;
+      --surface: #ffffff;
+      --surface-soft: #eef4f4;
+      --border: #d2e0e2;
+      --border-strong: #b4c9cc;
+      --text: #0c2128;
+      --text-2: #38525b;
+      --text-3: #567079;
+
+      /* Acento turquesa propio */
+      --accent: #0d9488;
+      --accent-dark: #0f766e;
+      --accent-soft: #e6f7f5;
+      --accent-tide: #99f6e4;
+
+      /* Semáforo de olas (siempre con texto e icono, nunca solo color) */
+      --good: #047857;
+      --good-bar: #10b981;
+      --good-bg: #e7f6f0;
+      --fair: #b45309;
+      --fair-bar: #f59e0b;
+      --fair-bg: #fef6e4;
+      --poor: #475569;
+      --poor-bar: #94a3b8;
+      --poor-bg: #eef2f5;
+
+      /* Gráficas */
+      --daylight: #fffbeb;
+      --daylight-line: #e5d8b0;
+      --wave-line: #0284c7;
+      --wave-fill: #dbeafe;
+      --wind-soft: #0d9488;
+      --wind-med: #d97706;
+      --wind-strong: #b91c1c;
+      --now-line: #0f172a;
+      --star: #d97706;
+
+      --radius: 14px;
+      --radius-sm: 10px;
+      --shadow-sm: 0 1px 2px rgba(12, 33, 40, 0.05);
+      --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    button, input, textarea, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      background: none;
+      border: none;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+      outline: 2.5px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* ===== Barra superior (compacta <= 56px) ===== */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      height: 56px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      text-align: left;
+    }
+
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text);
+    }
+
+    .unit-switch {
+      display: inline-flex;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      flex-shrink: 0;
+    }
+
+    .unit-btn {
+      min-width: 40px;
+      min-height: 34px;
+      padding: 0 10px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-2);
+      white-space: nowrap;
+      transition: background 150ms ease, color 150ms ease;
+    }
+
+    .unit-btn[aria-pressed="true"] {
+      background: var(--text);
+      color: #fff;
+    }
+
+    /* ===== Aviso de datos de ejemplo (no sticky) ===== */
+    .sample-notice {
+      background: #e6f7f5;
+      border-bottom: 1px solid #b8e3de;
+      color: #0b4a45;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .sample-notice-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 8px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+    }
+
+    .sample-notice strong {
+      font-weight: 700;
+      color: #063834;
+    }
+
+    /* ===== Contenedor principal responsive ===== */
+    .workspace {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 16px 14px 28px;
+    }
+
+    @media (min-width: 1400px) {
+      .workspace {
+        padding: 20px 24px 36px;
+        display: grid;
+        grid-template-columns: 390px minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
+      }
+      .topbar-inner {
+        padding: 0 24px;
+      }
+      .sample-notice-inner {
+        padding: 9px 24px;
+      }
+    }
+
+    /* En móvil mostramos una vista a la vez (lista o detalle) */
+    .view-hidden-mobile {
+      display: none;
+    }
+
+    @media (min-width: 1400px) {
+      .view-hidden-mobile {
+        display: block !important;
+      }
+      .list-pane {
+        position: sticky;
+        top: 72px;
+        max-height: calc(100vh - 88px);
+        overflow-y: auto;
+        padding-right: 4px;
+      }
+      .mobile-back-row {
+        display: none !important;
+      }
+    }
+
+    /* ===== Panel de lista de spots ===== */
+    .list-header {
+      margin-bottom: 12px;
+    }
+
+    .list-title-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .section-heading {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .section-sub {
+      font-size: 13px;
+      color: var(--text-3);
+      margin: 0;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .filter-tabs {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+    }
+
+    .filter-tab {
+      min-height: 38px;
+      padding: 0 13px;
+      border-radius: 7px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-2);
+      white-space: nowrap;
+      transition: background 150ms ease, color 150ms ease;
+    }
+
+    .filter-tab[aria-pressed="true"] {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .legend-inline {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-2);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .spot-list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    @media (min-width: 640px) and (max-width: 1023px) {
+      .spot-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    /* ===== Tarjeta compacta de spot ===== */
+    .spot-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: var(--shadow-sm);
+      transition: border-color 150ms ease, background 150ms ease;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .spot-card:hover {
+      border-color: var(--accent);
+    }
+
+    .spot-card.is-selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.16);
+    }
+
+    .spot-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .spot-card-main-btn {
+      flex: 1;
+      min-width: 0;
+      text-align: left;
+      padding: 2px 0;
+    }
+
+    .spot-name {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.2;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .spot-zone-line {
+      margin-top: 3px;
+      font-size: 12.5px;
+      color: var(--text-3);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .fav-btn {
+      min-width: 44px;
+      min-height: 44px;
+      margin: -6px -6px 0 0;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      color: var(--text-3);
+      flex-shrink: 0;
+      transition: background 150ms ease, color 150ms ease, transform 120ms ease;
+    }
+
+    .fav-btn:hover {
+      background: var(--surface-soft);
+      color: var(--text);
+    }
+
+    .fav-btn:active {
+      transform: scale(0.92);
+    }
+
+    .fav-btn[aria-pressed="true"] {
+      color: var(--star);
+    }
+
+    /* Semáforo de día: icono + texto claro */
+    .quality-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e7eff0;
+      font-size: 14px;
+    }
+
+    .q-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .q-good { color: var(--good); }
+    .q-fair { color: var(--fair); }
+    .q-poor { color: var(--poor); }
+
+    .best-window {
+      font-size: 13px;
+      color: var(--text-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .best-window strong {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    .spot-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 12px;
+      font-size: 13.5px;
+    }
+
+    .metric-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .metric-k {
+      font-size: 11.5px;
+      color: var(--text-3);
+    }
+
+    .metric-v {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .metric-v.wave-big {
+      font-size: 18px;
+      color: var(--text);
+    }
+
+    .metric-v .dir-text {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-2);
+    }
+
+    .mini-bars-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      cursor: pointer;
+    }
+
+    .mini-bars-svg {
+      width: 100%;
+      height: 36px;
+      display: block;
+    }
+
+    .spot-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px solid #eef4f4;
+      font-size: 12px;
+      color: var(--text-3);
+    }
+
+    .spot-open-link {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent-dark);
+      white-space: nowrap;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .empty-favs {
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      padding: 28px 18px;
+      text-align: center;
+      color: var(--text-2);
+      font-size: 14px;
+    }
+
+    .empty-favs strong {
+      display: block;
+      color: var(--text);
+      font-size: 16px;
+      margin-bottom: 6px;
+    }
+
+    /* ===== Vista de Detalle ===== */
+    .detail-pane {
+      min-width: 0;
+    }
+
+    .mobile-back-row {
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .back-btn {
+      min-height: 44px;
+      padding: 0 14px 0 8px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .back-btn:active {
+      background: var(--surface-soft);
+    }
+
+    .detail-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    @media (min-width: 640px) {
+      .detail-card {
+        padding: 20px;
+      }
+    }
+
+    .detail-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .detail-title {
+      margin: 0;
+      font-size: clamp(24px, 5vw, 30px);
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      color: var(--text);
+    }
+
+    .detail-meta {
+      margin-top: 4px;
+      font-size: 13.5px;
+      color: var(--text-3);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+    }
+
+    .calibration-row {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      font-size: 13.5px;
+      color: var(--text-2);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 12px;
+      margin-bottom: 16px;
+    }
+
+    .calibration-row strong {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    /* Selector de 7 días */
+    .days-wrap {
+      margin-bottom: 16px;
+    }
+
+    .days-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-2);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .days-strip {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(42px, 1fr));
+      gap: 4px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: thin;
+    }
+
+    @media (min-width: 480px) {
+      .days-strip {
+        gap: 6px;
+      }
+    }
+
+    .day-btn {
+      min-height: 68px;
+      padding: 7px 4px 6px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3px;
+      transition: border-color 140ms ease, background 140ms ease;
+    }
+
+    .day-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .day-btn[aria-pressed="true"] {
+      border-color: var(--text);
+      background: var(--text);
+      color: #fff;
+    }
+
+    .day-btn[aria-pressed="true"] .day-name,
+    .day-btn[aria-pressed="true"] .day-qword,
+    .day-btn[aria-pressed="true"] .day-height {
+      color: #fff;
+    }
+
+    .day-btn[aria-pressed="true"] .day-date {
+      color: #d2e0e2;
+    }
+
+    .day-name {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-2);
+      white-space: nowrap;
+    }
+
+    .day-date {
+      font-size: 11px;
+      color: var(--text-3);
+      white-space: nowrap;
+    }
+
+    .day-bar {
+      width: 82%;
+      height: 6px;
+      border-radius: 3px;
+    }
+
+    .day-height {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .day-qword {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-3);
+      white-space: nowrap;
+    }
+
+    /* Resumen rápido del día elegido */
+    .day-summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      padding: 10px 0 14px;
+      border-bottom: 1px solid #e7eff0;
+      margin-bottom: 14px;
+      font-size: 13.5px;
+      color: var(--text-2);
+    }
+
+    .day-summary strong {
+      color: var(--text);
+    }
+
+    /* ===== Panel de lectura sincronizado (fijo arriba de las gráficas) ===== */
+    .readout-panel {
+      background: #f6fbfb;
+      border: 1px solid #b8deda;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+
+    @media (min-width: 1024px) and (min-height: 760px) {
+      .readout-panel {
+        position: sticky;
+        top: 68px;
+        z-index: 20;
+      }
+    }
+
+    .readout-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .readout-time-group {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .readout-time {
+      font-size: clamp(24px, 6vw, 30px);
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .readout-day-tag {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-2);
+    }
+
+    .readout-quality {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 15px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .readout-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 14px;
+    }
+
+    @media (min-width: 560px) {
+      .readout-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    .ro-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .ro-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-3);
+      white-space: nowrap;
+    }
+
+    .ro-val {
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .ro-val.is-tide {
+      color: var(--accent-dark);
+    }
+
+    .ro-sub {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .readout-hint {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid #d5ebe8;
+      font-size: 12px;
+      color: var(--text-3);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px 10px;
+    }
+
+    /* ===== Bloque de gráficas SVG sincronizadas ===== */
+    .charts-block {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .chart-section {
+      border-bottom: 1px solid #e4ecee;
+      padding: 10px 8px 6px;
+      position: relative;
+      touch-action: pan-y;
+      cursor: ew-resize;
+    }
+
+    .chart-section:last-child {
+      border-bottom: none;
+      padding-bottom: 10px;
+    }
+
+    .chart-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 6px 4px;
+      pointer-events: none;
+    }
+
+    .chart-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0;
+    }
+
+    .chart-meta {
+      font-size: 12px;
+      color: var(--text-3);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .chart-svg {
+      width: 100%;
+      display: block;
+      overflow: visible;
+    }
+
+    .tide-extremes-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      padding: 6px 8px 2px;
+      font-size: 12.5px;
+      color: var(--text-2);
+    }
+
+    .tide-extreme-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .tide-extreme-item strong {
+      color: var(--text);
+    }
+
+    /* ===== Control deslizante y fila de horas para manos mojadas ===== */
+    .scrubber-controls {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .range-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 2px;
+    }
+
+    .range-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-3);
+      white-space: nowrap;
+    }
+
+    .time-range {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 8px;
+      border-radius: 4px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .time-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 3px solid #fff;
+      box-shadow: 0 1px 4px rgba(12, 33, 40, 0.35);
+      cursor: grab;
+    }
+
+    .time-range::-moz-range-thumb {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 3px solid #fff;
+      box-shadow: 0 1px 4px rgba(12, 33, 40, 0.35);
+      cursor: grab;
+    }
+
+    .hour-tap-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-2);
+    }
+
+    .hour-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .hour-btn {
+      min-height: 44px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-2);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .hour-btn:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .hour-btn.is-active {
+      background: var(--accent);
+      border-color: var(--accent-dark);
+      color: #fff;
+    }
+
+    .hour-btn .h-bar {
+      width: 20px;
+      height: 4px;
+      border-radius: 2px;
+    }
+
+    .hour-btn.is-active .h-bar {
+      background: #fff !important;
+    }
+
+    /* Leyenda de unidades y aviso honesto */
+    .units-legend {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-soft);
+      font-size: 12.5px;
+      color: var(--text-2);
+      line-height: 1.5;
+    }
+
+    .units-legend strong {
+      color: var(--text);
+    }
+
+    .honest-warning {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid #f2d49b;
+      background: #fef9ed;
+      color: #5c3a06;
+      font-size: 13.5px;
+      line-height: 1.45;
+    }
+
+    .honest-warning strong {
+      color: #3f2602;
+    }
+
+    /* ===== Sección de Reporte Manual ===== */
+    .reports-card {
+      margin-top: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    @media (min-width: 640px) {
+      .reports-card {
+        padding: 20px;
+      }
+    }
+
+    .reports-title {
+      margin: 0 0 4px;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .reports-sub {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: var(--text-3);
+    }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 7px;
+    }
+
+    .choice-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .choice-btn {
+      min-height: 44px;
+      padding: 0 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-2);
+      white-space: nowrap;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .choice-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .choice-btn[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent-dark);
+      color: #fff;
+    }
+
+    .report-textarea {
+      width: 100%;
+      min-height: 76px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-size: 15px;
+      line-height: 1.4;
+      resize: vertical;
+    }
+
+    .char-count {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--text-3);
+      text-align: right;
+    }
+
+    .submit-btn {
+      width: 100%;
+      min-height: 48px;
+      border-radius: 11px;
+      background: var(--text);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      transition: background 140ms ease, transform 100ms ease;
+    }
+
+    .submit-btn:hover {
+      background: #143640;
+    }
+
+    .submit-btn:active {
+      transform: scale(0.99);
+    }
+
+    .form-msg {
+      margin-top: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      min-height: 18px;
+    }
+
+    .form-msg.is-ok { color: var(--good); }
+    .form-msg.is-err { color: #b91c1c; }
+
+    .report-list {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid #e4ecee;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .report-item {
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+    }
+
+    .report-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+      font-size: 12.5px;
+      color: var(--text-3);
+    }
+
+    .report-time {
+      font-weight: 700;
+      color: var(--text-2);
+    }
+
+    .report-del {
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-3);
+    }
+
+    .report-del:hover {
+      background: #e1eaec;
+      color: #b91c1c;
+    }
+
+    .report-facts {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+    }
+
+    .report-comment {
+      margin: 6px 0 0;
+      font-size: 14px;
+      color: var(--text-2);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .no-reports {
+      font-size: 13.5px;
+      color: var(--text-3);
+      margin: 0;
+    }
+
+    /* ===== Pie de página discreto ===== */
+    .footer {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 16px 14px 36px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 18px;
+      font-size: 13px;
+      color: var(--text-3);
+    }
+
+    @media (min-width: 1024px) {
+      .footer {
+        padding: 18px 24px 40px;
+      }
+    }
+
+    .footer-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 18px;
+    }
+
+    .download-btn {
+      min-height: 38px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .download-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent-dark);
+    }
+
+    .signature {
+      font-weight: 600;
+      color: var(--text-3);
+      letter-spacing: 0.01em;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+    .back-manager{color:var(--accent-dark);font-weight:750;text-decoration:none;white-space:nowrap;font-size:.92rem}
+    .back-manager:hover{text-decoration:underline}
+    html.embed .back-manager{display:none}
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" class="brand" id="brand-home" aria-label="Volver a la lista de spots">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 15c2.2-2.2 4.4-2.2 6.6 0s4.4 2.2 6.6 0 4.4-2.2 6.8 0"></path>
+            <path d="M2 10c2.6-3.2 5.4-4 8.2-2.3 1.4.8 1.9 2.4.7 3.6"></path>
+          </svg>
+        </span>
+        <span class="brand-title">Forecast Bahía de Banderas</span>
+      </button>
+
+      <a class="back-manager" href="./index.html">← Manager</a>
+      <div class="unit-switch" role="group" aria-label="Unidad de altura">
+        <button type="button" class="unit-btn" data-unit="m" aria-pressed="true">m</button>
+        <button type="button" class="unit-btn" data-unit="ft" aria-pressed="false">ft</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="sample-notice" role="note">
+    <div class="sample-notice-inner">
+      <strong id="source-title">Cargando datos reales…</strong>
+      <span aria-hidden="true">·</span>
+      <span id="source-detail">Conectando con Open-Meteo; mientras tanto se ven datos de ejemplo.</span>
+      <span aria-hidden="true">·</span>
+      <span>Lista provisional de 9 spots por confirmar con el dueño local.</span>
+    </div>
+  </div>
+
+  <main class="workspace">
+    <!-- Columna de lista (Pantalla principal en celular) -->
+    <section class="list-pane" id="list-pane" aria-label="Lista de spots">
+      <div class="list-header">
+        <div class="list-title-row">
+          <h1 class="section-heading">Spots de la bahía</h1>
+          <span class="section-sub tabular" id="today-label">Vie 25 dic</span>
+        </div>
+
+        <div class="controls-row">
+          <div class="filter-tabs" role="group" aria-label="Filtrar spots">
+            <button type="button" class="filter-tab" data-filter="all" aria-pressed="true" id="tab-all">Todos (9)</button>
+            <button type="button" class="filter-tab" data-filter="fav" aria-pressed="false" id="tab-fav">Favoritos (0)</button>
+          </div>
+
+          <div class="legend-inline" aria-label="Referencia del semáforo">
+            <span class="legend-item"><span class="legend-swatch" style="background: var(--good-bar);"></span>Bueno</span>
+            <span class="legend-item"><span class="legend-swatch" style="background: var(--fair-bar);"></span>Regular</span>
+            <span class="legend-item"><span class="legend-swatch" style="background: var(--poor-bar);"></span>Flojo</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="spot-list" id="spot-list"></div>
+    </section>
+
+    <!-- Columna de detalle (Se abre al tocar un spot en celular; siempre visible en escritorio) -->
+    <section class="detail-pane view-hidden-mobile" id="detail-pane" aria-label="Detalle del spot">
+      <div class="mobile-back-row">
+        <button type="button" class="back-btn" id="back-to-list">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6"></path>
+          </svg>
+          Spots
+        </button>
+        <span class="section-sub" id="detail-mobile-hint">Open-Meteo</span>
+      </div>
+
+      <div id="spot-detail"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-actions">
+      <span id="footer-source">Datos: Open-Meteo (CC BY 4.0). Favoritos y reportes solo en este navegador.</span>
+      <button type="button" class="download-btn" id="download-html-btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        Guardar archivo HTML
+      </button>
+    </div>
+    <span class="signature">by Shokunin</span>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =====================================================================
+         1. CONFIGURACIÓN Y SPOTS PROVISIONALES (Listos para conectar Open-Meteo)
+         ===================================================================== */
+      var STORAGE_FAVS = 'fbb_favoritos_v1';
+      var STORAGE_REPORTS = 'fbb_reportes_v1';
+      var STORAGE_UNIT = 'fbb_unidad_v1';
+      var STORAGE_CACHE = 'fbb_openmeteo_cache_v2';
+      var DATA_SOURCE = { mode: 'loading', label: 'cargando Open-Meteo…' };
+
+      // Lista provisional: 9 spots por confirmar con el dueño local.
+      // "sample" solo genera datos de ejemplo variados y realistas; NO es calibración local.
+      var SPOTS = [
+        {
+          id: 'sayulita',
+          name: 'Sayulita',
+          zone: 'Nayarit norte',
+          lat: 20.8698,
+          lon: -105.4414,
+          queryLat: 20.87, queryLon: -105.46,
+          calibrationStatus: 'Calibración local: pendiente de confirmar',
+          sample: { waveScale: 1.05, swellBias: 288, periodBase: 13.5, windScale: 0.96, tidePhase: 0.000, tideRange: 1.00, seed: 11 }
+        },
+        {
+          id: 'san-pancho',
+          name: 'San Pancho',
+          zone: 'Nayarit norte',
+          lat: 20.9012,
+          lon: -105.4126,
+          queryLat: 20.905, queryLon: -105.43,
+          calibrationStatus: 'Calibración local: pendiente de confirmar',
+          sample: { waveScale: 1.24, swellBias: 294, periodBase: 14.0, windScale: 1.04, tidePhase: 0.005, tideRange: 1.02, seed: 23 }
+        },
+        {
+          id: 'la-lancha',
+          name: 'La Lancha',
+          zone: 'Punta Mita',
+          lat: 20.7662,
+          lon: -105.4856,
+          queryLat: 20.77, queryLon: -105.5,
+          calibrationStatus: 'Calibración local: pendiente de confirmar',
+          sample: { waveScale: 0.96, swellBias: 256, periodBase: 14.2, windScale: 0.88, tidePhase: 0.012, tideRange: 0.98, seed: 37 }
+        },
+        {
+          id: 'el-anclote',
+          name: 'El Anclote',
+          zone: 'Punta Mita',
+          lat: 20.7706,
+          lon: -105.5159,
+          queryLat: 20.775, queryLon: -105.53,
+          calibrationStatus: 'Calibración local: pendiente de confirmar',
+          sample: { waveScale: 0.64, swellBias: 268, periodBase: 13.2, windScale: 0.98, tidePhase: 0.015, tideRange: 0.96, seed: 49 }
+        },
+        {
+          id: 'punta-burros',
+          name: 'Burros (Punta Burros)',
+          zone: 'Bahía norte',
+          lat: 20.7532,
+          lon: -105.4423,
+          queryLat: 20.75, queryLon: -105.46,
+          calibrationStatus: 'Calibración local: pendiente de confirmar',
+          sample: { waveScale: 0.88, swellBias: 242, periodBase: 13.6, windScale: 0.96, tidePhase: 0.020, tideRange: 0.97, seed: 61 }
+        },
+        {
+          id: 'destiladeras',
+          name: 'Destiladeras',
+          zone: 'Bahía norte',
+          lat: 20.7429,
+          lon: -105.4150,
+          queryLat: 20.74, queryLon: -105.43,
+          calibrationStatus: 'Calibración local: pendiente de confirmar',
+          sample: { waveScale: 0.72, swellBias: 236, periodBase: 12.6, windScale: 1.18, tidePhase: 0.024, tideRange: 0.99, seed: 73 }
+        },
+        {
+          id: 'bucerias',
+          name: 'Bucerías',
+          zone: 'Bahía interior',
+          lat: 20.7547,
+          lon: -105.3357,
+          queryLat: 20.75, queryLon: -105.35,
+          calibrationStatus: 'Calibración local: pendiente de confirmar',
+          sample: { waveScale: 0.44, swellBias: 226, periodBase: 11.4, windScale: 1.24, tidePhase: 0.032, tideRange: 1.01, seed: 89 }
+        },
+        {
+          id: 'nuevo-vallarta',
+          name: 'Nuevo Vallarta',
+          zone: 'Bahía interior',
+          lat: 20.7014,
+          lon: -105.2974,
+          queryLat: 20.7, queryLon: -105.315,
+          calibrationStatus: 'Calibración local: pendiente de confirmar',
+          sample: { waveScale: 0.36, swellBias: 222, periodBase: 10.8, windScale: 1.16, tidePhase: 0.038, tideRange: 1.00, seed: 101 }
+        },
+        {
+          id: 'playa-los-muertos',
+          name: 'Playa Los Muertos',
+          zone: 'Puerto Vallarta',
+          lat: 20.5978,
+          lon: -105.2392,
+          queryLat: 20.595, queryLon: -105.26,
+          calibrationStatus: 'Calibración local: pendiente de confirmar',
+          sample: { waveScale: 0.30, swellBias: 218, periodBase: 10.2, windScale: 0.92, tidePhase: 0.044, tideRange: 0.95, seed: 113 }
+        }
+      ];
+
+      /**
+       * Estructura preparada para conectar Open-Meteo más adelante:
+       *   buildOpenMeteoMarineUrl(spot) -> olas, periodo y dirección de swell horarios
+       *   buildOpenMeteoWeatherUrl(spot) -> viento horario (km/h y dirección)
+       * Cuando se conecte la fuente real, basta reemplazar generateSpotForecast(spot)
+       * manteniendo la misma forma de salida { days: [...], tideAt(dayIdx, hourFloat), ... }.
+       */
+      function buildOpenMeteoMarineUrl(spot) {
+        return 'https://marine-api.open-meteo.com/v1/marine?latitude=' + spot.lat +
+          '&longitude=' + spot.lon +
+          '&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction' +
+          '&timezone=America%2FMexico_City&forecast_days=7';
+      }
+
+      function buildOpenMeteoWeatherUrl(spot) {
+        return 'https://api.open-meteo.com/v1/forecast?latitude=' + spot.lat +
+          '&longitude=' + spot.lon +
+          '&hourly=wind_speed_10m,wind_direction_10m&daily=sunrise,sunset' +
+          '&wind_speed_unit=kmh&timezone=America%2FMexico_City&forecast_days=7';
+      }
+      // Referencia para futura integración (evita aviso de no uso).
+      var OPEN_METEO_ADAPTER = { marineUrl: buildOpenMeteoMarineUrl, weatherUrl: buildOpenMeteoWeatherUrl };
+      void OPEN_METEO_ADAPTER;
+
+      /* =====================================================================
+         2. UTILIDADES DE FECHA, UNIDADES, DIRECCIONES E ICONOS
+         ===================================================================== */
+      var DAYS_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+      var MONTHS_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+      var COMPASS_16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
+
+      function degToCompass(deg) {
+        var norm = ((deg % 360) + 360) % 360;
+        return COMPASS_16[Math.round(norm / 22.5) % 16];
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function formatHeight(meters, unit, decimals) {
+        var d = typeof decimals === 'number' ? decimals : (unit === 'ft' ? 1 : 1);
+        var val = unit === 'ft' ? meters * 3.28084 : meters;
+        return val.toFixed(d) + ' ' + unit;
+      }
+
+      function formatHeightNum(meters, unit, decimals) {
+        var d = typeof decimals === 'number' ? decimals : 1;
+        var val = unit === 'ft' ? meters * 3.28084 : meters;
+        return val.toFixed(d);
+      }
+
+      function formatTideHeight(meters, unit) {
+        if (unit === 'ft') return (meters * 3.28084).toFixed(2) + ' ft';
+        return meters.toFixed(2) + ' m';
+      }
+
+      function formatHourFloat(h) {
+        var totalMin = clamp(Math.round(h * 60), 0, 1440);
+        if (totalMin === 1440) return '24:00';
+        var hh = Math.floor(totalMin / 60);
+        var mm = totalMin % 60;
+        return (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+      }
+
+      function formatHourInt(h) {
+        return (h < 10 ? '0' : '') + h + ':00';
+      }
+
+      function getNowHourFloat() {
+        var d = new Date();
+        return d.getHours() + d.getMinutes() / 60;
+      }
+
+      function getDayDate(dayOffset) {
+        var d = new Date();
+        d.setHours(12, 0, 0, 0);
+        d.setDate(d.getDate() + dayOffset);
+        return d;
+      }
+
+      function estimateSunTimes(date) {
+        // Aproximación solar sencilla para Bahía de Banderas (~20.7°N, UTC-6)
+        var start = new Date(date.getFullYear(), 0, 0);
+        var diff = date - start;
+        var doy = Math.floor(diff / 86400000);
+        var seasonal = Math.cos(((doy - 172) / 365) * 2 * Math.PI); // +1 solsticio jun, -1 dic
+        var sunrise = 6.72 - 0.58 * seasonal; // ~06:08 jun a ~07:18 dic
+        var sunset = 18.88 + 0.62 * seasonal; // ~19:30 jun a ~18:16 dic
+        return { sunrise: sunrise, sunset: sunset };
+      }
+
+      function seededWave(seed, x) {
+        var s = Math.sin(seed * 12.9898 + x * 78.233) * 43758.5453;
+        return s - Math.floor(s);
+      }
+
+      function escapeAttr(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      function arrowSvg(fromDeg, color, size) {
+        // La flecha apunta hacia donde viaja el swell / sopla el viento (fromDeg + 180)
+        var rot = Math.round(((fromDeg + 180) % 360 + 360) % 360);
+        var sz = size || 16;
+        return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" stroke="' +
+          (color || 'currentColor') + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" ' +
+          'style="transform:rotate(' + rot + 'deg);flex-shrink:0;" aria-hidden="true">' +
+          '<path d="M12 20V5"/><path d="M6.5 10.5L12 5l5.5 5.5"/></svg>';
+      }
+
+      function qualityMeta(q) {
+        if (q === 'bueno') {
+          return {
+            key: 'bueno',
+            label: 'Bueno',
+            short: 'Bueno',
+            cls: 'q-good',
+            bar: 'var(--good-bar)',
+            barHex: '#10b981',
+            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.4 2.4 4.8-5.1"/></svg>'
+          };
+        }
+        if (q === 'regular') {
+          return {
+            key: 'regular',
+            label: 'Regular',
+            short: 'Reg.',
+            cls: 'q-fair',
+            bar: 'var(--fair-bar)',
+            barHex: '#f59e0b',
+            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="8" y1="12" x2="16" y2="12"/></svg>'
+          };
+        }
+        return {
+          key: 'flojo',
+          label: 'Flojo',
+          short: 'Flojo',
+          cls: 'q-poor',
+          bar: 'var(--poor-bar)',
+          barHex: '#94a3b8',
+          icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5l3.5-3 3.5 3"/></svg>'
+        };
+      }
+
+      function starSvg(filled) {
+        if (filled) {
+          return '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2.5 15.1 8.8 22 9.8 17 14.6 18.2 21.5 12 18.2 5.8 21.5 7 14.6 2 9.8 8.9 8.8 12 2.5"/></svg>';
+        }
+        return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2.5 15.1 8.8 22 9.8 17 14.6 18.2 21.5 12 18.2 5.8 21.5 7 14.6 2 9.8 8.9 8.8 12 2.5"/></svg>';
+      }
+
+      /* =====================================================================
+         3. GENERADOR DE DATOS DE EJEMPLO (7 DÍAS x 24H + MAREA CONTINUA)
+         ===================================================================== */
+      // Base de la semana para que los 9 spots compartan pulsos de swell realistas
+      var BASE_DATE = new Date();
+      BASE_DATE.setHours(0, 0, 0, 0);
+      var WEEK_SEED = BASE_DATE.getFullYear() * 1000 + (BASE_DATE.getMonth() + 1) * 32 + BASE_DATE.getDate();
+
+      function tideHeightMeters(spot, dayIdx, hourFloat) {
+        if (spot._tideHourly && spot._tideHourly.length > 24) {
+          var pos = dayIdx * 24 + hourFloat;
+          var i0 = Math.floor(pos);
+          var frac = pos - i0;
+          function tv(k) {
+            var idx = Math.max(0, Math.min(spot._tideHourly.length - 1, k));
+            var v = spot._tideHourly[idx];
+            return (typeof v === 'number' && isFinite(v)) ? v : 0;
+          }
+          var p0 = tv(i0 - 1), p1 = tv(i0), p2 = tv(i0 + 1), p3 = tv(i0 + 2);
+          return 0.5 * ((2 * p1) + (-p0 + p2) * frac +
+            (2 * p0 - 5 * p1 + 4 * p2 - p3) * frac * frac +
+            (-p0 + 3 * p1 - 3 * p2 + p3) * frac * frac * frac);
+        }
+        // Respaldo de ejemplo: modelo armónico semidiurno (solo si Open-Meteo no responde)
+        var tHours = dayIdx * 24 + hourFloat;
+        var phaseShift = spot.sample.tidePhase * Math.PI * 2 + (WEEK_SEED % 17) * 0.19;
+        var m2 = 0.39 * Math.sin((2 * Math.PI * tHours) / 12.4206 + phaseShift);
+        var s2 = 0.10 * Math.sin((2 * Math.PI * tHours) / 12.0 + phaseShift * 1.1 + 0.6);
+        var k1 = 0.17 * Math.sin((2 * Math.PI * tHours) / 23.9345 + phaseShift * 0.7 + 1.3);
+        var baseLevel = 0.69;
+        var raw = baseLevel + (m2 + s2 + k1) * spot.sample.tideRange;
+        return Math.max(0.0, Math.min(1.45, raw));
+      }
+
+      function tideTrendInfo(spot, dayIdx, hourFloat) {
+        var eps = 0.08; // ~5 min
+        var hPrev = tideHeightMeters(spot, dayIdx, hourFloat - eps);
+        var hNext = tideHeightMeters(spot, dayIdx, hourFloat + eps);
+        var rate = (hNext - hPrev) / (2 * eps); // metros por hora
+        if (rate > 0.028) {
+          return { state: 'rising', label: 'Subiendo', symbol: '↑', color: '#0f766e', rate: rate };
+        }
+        if (rate < -0.028) {
+          return { state: 'falling', label: 'Bajando', symbol: '↓', color: '#0369a1', rate: rate };
+        }
+        return { state: 'slack', label: 'Estable', symbol: '→', color: '#475569', rate: rate };
+      }
+
+      function findTideExtremes(spot, dayIdx) {
+        // Muestreo cada 6 min buscando máximos (pleamar) y mínimos (bajamar) locales
+        var step = 0.1;
+        var extremes = [];
+        var prev = tideHeightMeters(spot, dayIdx, -step);
+        var curr = tideHeightMeters(spot, dayIdx, 0);
+        for (var h = step; h <= 24.0 + step * 0.5; h += step) {
+          var next = tideHeightMeters(spot, dayIdx, h);
+          var t = h - step;
+          if (t >= 0.05 && t <= 23.95) {
+            if (curr > prev && curr >= next) {
+              extremes.push({ type: 'high', label: 'Pleamar', hour: t, height: curr });
+            } else if (curr < prev && curr <= next) {
+              extremes.push({ type: 'low', label: 'Bajamar', hour: t, height: curr });
+            }
+          }
+          prev = curr;
+          curr = next;
+        }
+        // Evitar duplicados muy cercanos (< 2h)
+        var cleaned = [];
+        for (var i = 0; i < extremes.length; i++) {
+          var last = cleaned[cleaned.length - 1];
+          if (!last || extremes[i].hour - last.hour > 2.0 || extremes[i].type !== last.type) {
+            cleaned.push(extremes[i]);
+          } else if (
+            (extremes[i].type === 'high' && extremes[i].height > last.height) ||
+            (extremes[i].type === 'low' && extremes[i].height < last.height)
+          ) {
+            cleaned[cleaned.length - 1] = extremes[i];
+          }
+        }
+        return cleaned;
+      }
+
+      // Evaluación sencilla y transparente solo para los datos de ejemplo (no calibración real).
+      function scoreHourSample(waveM, periodS, windKmh, windDeg) {
+        var score = 0;
+        // Ola utilizable (ejemplo genérico)
+        if (waveM >= 0.75 && waveM <= 2.1) score += 45;
+        else if (waveM >= 0.55 && waveM < 0.75) score += 30;
+        else if (waveM > 2.1) score += 32;
+        else if (waveM >= 0.38) score += 16;
+        else score += 6;
+
+        // Periodo de swell
+        if (periodS >= 14) score += 28;
+        else if (periodS >= 12) score += 22;
+        else if (periodS >= 10) score += 14;
+        else score += 6;
+
+        // Viento: solo velocidad. La dirección buena depende de cada punto
+        // (calibración local pendiente); no se inventa un offshore genérico.
+        if (windKmh <= 9) score += 27;
+        else if (windKmh <= 14) score += 19;
+        else if (windKmh <= 19) score += 10;
+        else score += 0;
+
+        score = clamp(Math.round(score), 10, 100);
+        var quality = score >= 74 ? 'bueno' : (score >= 48 ? 'regular' : 'flojo');
+        return { score: score, quality: quality };
+      }
+
+      function computeBestWindow(hours, sunrise, sunset) {
+        var startH = Math.floor(sunrise);
+        var endH = Math.ceil(sunset);
+        var best = null;
+        for (var len = 4; len >= 3; len--) {
+          for (var h = startH; h <= endH - len; h++) {
+            var sum = 0;
+            var goodCnt = 0;
+            for (var k = 0; k < len; k++) {
+              sum += hours[h + k].score;
+              if (hours[h + k].quality === 'bueno') goodCnt++;
+            }
+            var avg = sum / len;
+            // Ligero bono si tiene horas "buenas"
+            var rank = avg + goodCnt * 2.5 + (len === 4 ? 1.5 : 0);
+            if (!best || rank > best.rank) {
+              best = { start: h, end: h + len, avg: avg, rank: rank };
+            }
+          }
+        }
+        if (!best || best.avg < 40) {
+          return { text: 'Sin ventana clara', start: null, end: null, avg: best ? best.avg : 0 };
+        }
+        return {
+          text: formatHourInt(best.start) + '–' + formatHourInt(best.end),
+          start: best.start,
+          end: best.end,
+          avg: best.avg
+        };
+      }
+
+      function generateSpotForecast(spot) {
+        var days = [];
+        for (var d = 0; d < 7; d++) {
+          var date = getDayDate(d);
+          var sun = estimateSunTimes(date);
+          // Pulso semanal realista de swell en el Pacífico mexicano
+          var swellPulse = 0.78 + 0.42 * Math.sin((d + 0.6) * 0.92 + (WEEK_SEED % 5) * 0.35);
+          var secondaryPulse = 0.16 * Math.sin((d * 1.45) + spot.sample.seed * 0.08);
+          var daySwellDirBase = spot.sample.swellBias + Math.round(14 * Math.sin(d * 0.8 + (WEEK_SEED % 7) * 0.4));
+          var dayPeriodBase = spot.sample.periodBase + 2.2 * Math.sin(d * 0.72 + 0.4);
+          var dayWindFactor = (0.82 + 0.34 * seededWave(WEEK_SEED + spot.sample.seed, d + 1.7)) * spot.sample.windScale;
+
+          var hours = [];
+          var minWave = Infinity;
+          var maxWave = -Infinity;
+          var avgScoreDay = 0;
+          var dayCount = 0;
+
+          for (var h = 0; h < 24; h++) {
+            var hourWaveDrift = 0.08 * Math.sin((h / 24) * Math.PI * 2 + d * 0.9 + spot.sample.seed * 0.05);
+            var micro = (seededWave(spot.sample.seed + d * 31, h) - 0.5) * 0.09;
+            var waveM = clamp((1.18 * spot.sample.waveScale * (swellPulse + secondaryPulse)) + hourWaveDrift + micro, 0.28, 2.75);
+            waveM = Math.round(waveM * 100) / 100;
+
+            var periodS = clamp(Math.round(dayPeriodBase + 1.3 * Math.cos((h / 24) * Math.PI + d * 0.5)), 8, 18);
+            var swellDeg = ((daySwellDirBase + Math.round(6 * Math.sin(h * 0.3 + d))) % 360 + 360) % 360;
+
+            // Viento típico: suave/offshore de madrugada y amanecer, brisa marina O/ONO al mediodía y tarde
+            var seaBreezeCurve = Math.pow(Math.max(0, Math.sin(((h - 8.5) / 12.5) * Math.PI)), 1.25);
+            var windNoise = (seededWave(spot.sample.seed + 7 + d * 19, h) - 0.5) * 3.0;
+            var windKmh = clamp(Math.round((5.2 + 16.5 * seaBreezeCurve) * dayWindFactor + windNoise), 3, 29);
+
+            var windDeg;
+            if (h < 9 || h >= 21) {
+              // Brisa terrestre NE/ENE
+              windDeg = ((58 + Math.round(28 * Math.sin(h * 0.4 + d + spot.sample.seed))) % 360 + 360) % 360;
+            } else if (h === 9 || h === 10) {
+              // Transición suave
+              windDeg = ((120 + (h - 9) * 55 + Math.round(15 * Math.sin(d + spot.sample.seed))) % 360 + 360) % 360;
+            } else {
+              // Brisa marina O/ONO/OSO
+              windDeg = ((265 + Math.round(26 * Math.sin(h * 0.35 + d))) % 360 + 360) % 360;
+            }
+
+            var evalRes = scoreHourSample(waveM, periodS, windKmh, windDeg);
+            var tideM = tideHeightMeters(spot, d, h);
+
+            if (waveM < minWave) minWave = waveM;
+            if (waveM > maxWave) maxWave = waveM;
+            if (h >= Math.floor(sun.sunrise) && h <= Math.ceil(sun.sunset)) {
+              avgScoreDay += evalRes.score;
+              dayCount++;
+            }
+
+            hours.push({
+              hour: h,
+              waveM: waveM,
+              periodS: periodS,
+              swellDeg: swellDeg,
+              swellComp: degToCompass(swellDeg),
+              windKmh: windKmh,
+              windDeg: windDeg,
+              windComp: degToCompass(windDeg),
+              tideM: tideM,
+              score: evalRes.score,
+              quality: evalRes.quality
+            });
+          }
+
+          var avgDay = dayCount > 0 ? avgScoreDay / dayCount : 0;
+          var bestWindow = computeBestWindow(hours, sun.sunrise, sun.sunset);
+          var goodHoursCount = hours.filter(function (it) {
+            return it.hour >= Math.floor(sun.sunrise) && it.hour <= Math.ceil(sun.sunset) && it.quality === 'bueno';
+          }).length;
+          var dayQuality = (goodHoursCount >= 4 || avgDay >= 66) ? 'bueno' : (avgDay >= 46 ? 'regular' : 'flojo');
+          var extremes = findTideExtremes(spot, d);
+
+          days.push({
+            index: d,
+            date: date,
+            dayName: d === 0 ? 'Hoy' : DAYS_ES[date.getDay()],
+            dateShort: date.getDate() + ' ' + MONTHS_ES[date.getMonth()],
+            dateNum: date.getDate(),
+            sunrise: sun.sunrise,
+            sunset: sun.sunset,
+            hours: hours,
+            minWave: minWave,
+            maxWave: maxWave,
+            avgScore: avgDay,
+            quality: dayQuality,
+            bestWindow: bestWindow,
+            tideExtremes: extremes
+          });
+        }
+        return {
+          source: 'datos-de-ejemplo',
+          spot: spot,
+          days: days
+        };
+      }
+
+      var FORECAST_BY_ID = {};
+      SPOTS.forEach(function (spot) {
+        FORECAST_BY_ID[spot.id] = generateSpotForecast(spot);
+      });
+
+      /* =====================================================================
+         4. ESTADO Y PERSISTENCIA LOCAL (sin cuentas ni base de datos)
+         ===================================================================== */
+      function loadJson(key, fallback) {
+        try {
+          var raw = localStorage.getItem(key);
+          if (!raw) return fallback;
+          return JSON.parse(raw);
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function saveJson(key, val) {
+        try {
+          localStorage.setItem(key, JSON.stringify(val));
+        } catch (e) {
+          // Navegación privada o sin espacio: seguimos funcionando en memoria
+        }
+      }
+
+      var state = {
+        unit: loadJson(STORAGE_UNIT, 'm') === 'ft' ? 'ft' : 'm',
+        favorites: Array.isArray(loadJson(STORAGE_FAVS, [])) ? loadJson(STORAGE_FAVS, []) : [],
+        reports: loadJson(STORAGE_REPORTS, {}) || {},
+        filter: 'all', // 'all' | 'fav'
+        selectedSpotId: SPOTS[0].id,
+        selectedDay: 0,
+        cursorHour: getNowHourFloat(),
+        mobileView: 'list', // 'list' | 'detail'
+        draftReport: { size: 'Pecho', wind: 'De tierra', crowd: 'Tranquilo', comment: '' }
+      };
+
+      function isFav(spotId) {
+        return state.favorites.indexOf(spotId) !== -1;
+      }
+
+      function toggleFav(spotId) {
+        var idx = state.favorites.indexOf(spotId);
+        if (idx === -1) state.favorites.push(spotId);
+        else state.favorites.splice(idx, 1);
+        saveJson(STORAGE_FAVS, state.favorites);
+        renderList();
+        renderDetailFavButton();
+      }
+
+      function getSpotReports(spotId) {
+        var arr = state.reports[spotId];
+        return Array.isArray(arr) ? arr : [];
+      }
+
+      function addSpotReport(spotId, report) {
+        if (!Array.isArray(state.reports[spotId])) state.reports[spotId] = [];
+        state.reports[spotId].unshift(report);
+        if (state.reports[spotId].length > 30) state.reports[spotId].length = 30;
+        saveJson(STORAGE_REPORTS, state.reports);
+      }
+
+      function deleteSpotReport(spotId, reportId) {
+        var arr = getSpotReports(spotId).filter(function (r) { return r.id !== reportId; });
+        state.reports[spotId] = arr;
+        saveJson(STORAGE_REPORTS, state.reports);
+        renderReportsList();
+      }
+
+      function getOrderedSpots() {
+        var ordered = SPOTS.slice().sort(function (a, b) {
+          var fa = isFav(a.id) ? 0 : 1;
+          var fb = isFav(b.id) ? 0 : 1;
+          if (fa !== fb) return fa - fb;
+          return SPOTS.indexOf(a) - SPOTS.indexOf(b);
+        });
+        if (state.filter === 'fav') {
+          return ordered.filter(function (s) { return isFav(s.id); });
+        }
+        return ordered;
+      }
+
+      /* =====================================================================
+         5. RENDER DE PANTALLA PRINCIPAL (9 TARJETAS COMPACTAS)
+         ===================================================================== */
+      function buildMiniBarsSvg(day, nowH) {
+        var w = 240;
+        var h = 36;
+        var barW = w / 24;
+        var xSunStart = (day.sunrise / 24) * w;
+        var xSunEnd = (day.sunset / 24) * w;
+        var parts = [];
+        parts.push('<svg class="mini-bars-svg" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">');
+        parts.push('<rect x="0" y="0" width="' + w + '" height="26" fill="#f1f5f6" rx="3"/>');
+        parts.push('<rect x="' + xSunStart.toFixed(1) + '" y="0" width="' + (xSunEnd - xSunStart).toFixed(1) + '" height="26" fill="#fef9e7"/>');
+
+        for (var i = 0; i < 24; i++) {
+          var hr = day.hours[i];
+          var meta = qualityMeta(hr.quality);
+          var bh = Math.max(4, Math.round((hr.score / 100) * 23));
+          var x = (i * barW + 0.8).toFixed(1);
+          var y = (25 - bh).toFixed(1);
+          parts.push('<rect x="' + x + '" y="' + y + '" width="' + (barW - 1.6).toFixed(1) + '" height="' + bh + '" rx="1.2" fill="' + meta.barHex + '"/>');
+        }
+        // Línea de hora actual
+        var xNow = (clamp(nowH, 0, 24) / 24) * w;
+        parts.push('<line x1="' + xNow.toFixed(1) + '" y1="0" x2="' + xNow.toFixed(1) + '" y2="26" stroke="#0f172a" stroke-width="1.6"/>');
+        // Etiquetas de horas
+        parts.push('<text x="2" y="35" font-size="8" fill="#567079" font-family="system-ui,sans-serif">0h</text>');
+        parts.push('<text x="58" y="35" font-size="8" fill="#567079" font-family="system-ui,sans-serif" text-anchor="middle">6h</text>');
+        parts.push('<text x="120" y="35" font-size="8" fill="#567079" font-family="system-ui,sans-serif" text-anchor="middle">12h</text>');
+        parts.push('<text x="182" y="35" font-size="8" fill="#567079" font-family="system-ui,sans-serif" text-anchor="middle">18h</text>');
+        parts.push('<text x="238" y="35" font-size="8" fill="#567079" font-family="system-ui,sans-serif" text-anchor="end">24h</text>');
+        parts.push('</svg>');
+        return parts.join('');
+      }
+
+      function renderList() {
+        var today = getDayDate(0);
+        document.getElementById('today-label').textContent =
+          DAYS_ES[today.getDay()] + ' ' + today.getDate() + ' ' + MONTHS_ES[today.getMonth()];
+
+        var favCount = state.favorites.length;
+        document.getElementById('tab-all').textContent = 'Todos (' + SPOTS.length + ')';
+        document.getElementById('tab-fav').textContent = 'Favoritos (' + favCount + ')';
+        document.getElementById('tab-all').setAttribute('aria-pressed', state.filter === 'all' ? 'true' : 'false');
+        document.getElementById('tab-fav').setAttribute('aria-pressed', state.filter === 'fav' ? 'true' : 'false');
+
+        var listEl = document.getElementById('spot-list');
+        var ordered = getOrderedSpots();
+
+        if (ordered.length === 0) {
+          listEl.innerHTML =
+            '<div class="empty-favs">' +
+            '<strong>Aún no tienes spots favoritos</strong>' +
+            'Toca la estrella en cualquier spot para verlo primero aquí. Se guarda solo en tu navegador.' +
+            '</div>';
+          return;
+        }
+
+        var nowH = getNowHourFloat();
+        var nearestH = clamp(Math.round(nowH), 0, 23);
+
+        var html = ordered.map(function (spot) {
+          var fc = FORECAST_BY_ID[spot.id];
+          var todayFc = fc.days[0];
+          var curr = todayFc.hours[nearestH];
+          var tideNow = tideHeightMeters(spot, 0, nowH);
+          var tideTrend = tideTrendInfo(spot, 0, nowH);
+          var qm = qualityMeta(todayFc.quality);
+          var fav = isFav(spot.id);
+          var selected = state.selectedSpotId === spot.id;
+
+          var waveRange = formatHeightNum(todayFc.minWave, state.unit) + '–' + formatHeightNum(todayFc.maxWave, state.unit) + ' ' + state.unit;
+          var tideText = tideTrend.symbol + ' ' + tideTrend.label + ' · ' + formatTideHeight(tideNow, state.unit);
+
+          return '' +
+            '<article class="spot-card' + (selected ? ' is-selected' : '') + '" data-spot-card="' + spot.id + '">' +
+              '<div class="spot-card-top">' +
+                '<button type="button" class="spot-card-main-btn" data-open-spot="' + spot.id + '">' +
+                  '<h2 class="spot-name">' + escapeAttr(spot.name) + '</h2>' +
+                  '<div class="spot-zone-line">' +
+                    '<span>' + escapeAttr(spot.zone) + '</span>' +
+                    '<span aria-hidden="true">·</span>' +
+                    '<span>' + (fav ? 'Favorito' : 'Provisional') + '</span>' +
+                  '</div>' +
+                '</button>' +
+                '<button type="button" class="fav-btn" data-fav-spot="' + spot.id + '" aria-pressed="' + (fav ? 'true' : 'false') + '" aria-label="' + (fav ? 'Quitar de favoritos: ' : 'Agregar a favoritos: ') + escapeAttr(spot.name) + '">' +
+                  starSvg(fav) +
+                '</button>' +
+              '</div>' +
+
+              '<div class="quality-row" data-open-spot="' + spot.id + '" style="cursor:pointer;">' +
+                '<span class="q-label ' + qm.cls + '">' + qm.icon + qm.label + ' hoy</span>' +
+                '<span class="best-window">Mejor: <strong class="tabular">' + todayFc.bestWindow.text + '</strong></span>' +
+              '</div>' +
+
+              '<div class="spot-metrics" data-open-spot="' + spot.id + '" style="cursor:pointer;">' +
+                '<div class="metric-cell">' +
+                  '<span class="metric-k">Ola hoy</span>' +
+                  '<span class="metric-v wave-big tabular">' + waveRange + '</span>' +
+                '</div>' +
+                '<div class="metric-cell">' +
+                  '<span class="metric-k">Periodo y swell</span>' +
+                  '<span class="metric-v tabular">' + curr.periodS + ' s ' + arrowSvg(curr.swellDeg, '#0284c7', 15) + '<span class="dir-text">' + curr.swellComp + '</span></span>' +
+                '</div>' +
+                '<div class="metric-cell">' +
+                  '<span class="metric-k">Viento ahora</span>' +
+                  '<span class="metric-v tabular">' + curr.windKmh + ' km/h ' + arrowSvg(curr.windDeg, '#38525b', 15) + '<span class="dir-text">' + curr.windComp + '</span></span>' +
+                '</div>' +
+                '<div class="metric-cell">' +
+                  '<span class="metric-k">Marea ahora</span>' +
+                  '<span class="metric-v tabular" style="font-size:13.5px;color:' + tideTrend.color + ';">' + tideText + '</span>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="mini-bars-wrap" data-open-spot="' + spot.id + '" title="Calidad por hora de hoy (0 a 24 h)">' +
+                buildMiniBarsSvg(todayFc, nowH) +
+              '</div>' +
+
+              '<div class="spot-card-foot">' +
+                '<span>Calibración local: pendiente de confirmar</span>' +
+                '<button type="button" class="spot-open-link" data-open-spot="' + spot.id + '">' +
+                  'Ver gráficas' +
+                  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>' +
+                '</button>' +
+              '</div>' +
+            '</article>';
+        }).join('');
+
+        listEl.innerHTML = html;
+      }
+
+      /* =====================================================================
+         6. DETALLE DEL SPOT Y GRÁFICAS SVG SINCRONIZADAS
+         ===================================================================== */
+      var chartGeometry = { width: 520, padL: 42, padR: 16 };
+      var activeResizeObserver = null;
+
+      function measureChartWidth() {
+        var el = document.getElementById('charts-block');
+        if (!el) return 360;
+        var w = Math.floor(el.getBoundingClientRect().width - 16);
+        return clamp(w || 360, 310, 780);
+      }
+
+      function xForHour(h, geo) {
+        return geo.padL + (clamp(h, 0, 24) / 24) * (geo.width - geo.padL - geo.padR);
+      }
+
+      function hourFromClientX(clientX, svgEl) {
+        var rect = svgEl.getBoundingClientRect();
+        if (!rect.width) return state.cursorHour;
+        var viewX = ((clientX - rect.left) / rect.width) * chartGeometry.width;
+        var plotW = chartGeometry.width - chartGeometry.padL - chartGeometry.padR;
+        return clamp(((viewX - chartGeometry.padL) / plotW) * 24, 0, 24);
+      }
+
+      function buildDaylightSvg(day, geo, yTop, yBot) {
+        var x1 = xForHour(day.sunrise, geo);
+        var x2 = xForHour(day.sunset, geo);
+        return '' +
+          '<rect x="' + x1.toFixed(1) + '" y="' + yTop + '" width="' + (x2 - x1).toFixed(1) + '" height="' + (yBot - yTop) + '" fill="var(--daylight)"/>' +
+          '<line x1="' + x1.toFixed(1) + '" y1="' + yTop + '" x2="' + x1.toFixed(1) + '" y2="' + yBot + '" stroke="var(--daylight-line)" stroke-width="1" stroke-dasharray="3 3"/>' +
+          '<line x1="' + x2.toFixed(1) + '" y1="' + yTop + '" x2="' + x2.toFixed(1) + '" y2="' + yBot + '" stroke="var(--daylight-line)" stroke-width="1" stroke-dasharray="3 3"/>';
+      }
+
+      function buildNowLineSvg(dayIdx, geo, yTop, yBot, showLabel) {
+        if (dayIdx !== 0) return '';
+        var nowH = getNowHourFloat();
+        var xn = xForHour(nowH, geo);
+        var lbl = '';
+        if (showLabel) {
+          var anchor = xn > geo.width - 54 ? 'end' : (xn < geo.padL + 36 ? 'start' : 'middle');
+          lbl = '<text x="' + xn.toFixed(1) + '" y="' + (yTop - 4) + '" text-anchor="' + anchor + '" font-size="9.5" font-weight="700" fill="#0f172a">Ahora</text>';
+        }
+        return lbl + '<line x1="' + xn.toFixed(1) + '" y1="' + yTop + '" x2="' + xn.toFixed(1) + '" y2="' + yBot + '" stroke="var(--now-line)" stroke-width="1.5" stroke-dasharray="3 3"/>';
+      }
+
+      function buildAxisHoursSvg(geo, yAxis) {
+        var ticks = [0, 3, 6, 9, 12, 15, 18, 21, 24];
+        var showEvery = geo.width < 390 ? 6 : 3;
+        return ticks.map(function (t) {
+          if (t % showEvery !== 0 && t !== 24) return '';
+          var x = xForHour(t, geo);
+          var anchor = t === 0 ? 'start' : (t === 24 ? 'end' : 'middle');
+          var lbl = t < 10 ? '0' + t : String(t);
+          return '<text x="' + x.toFixed(1) + '" y="' + yAxis + '" text-anchor="' + anchor + '" font-size="10" font-weight="600" fill="#567079">' + lbl + 'h</text>';
+        }).join('');
+      }
+
+      function buildQualityChartSvg(day, geo) {
+        var H = 96;
+        var yTop = 18;
+        var yBot = 74;
+        var plotH = yBot - yTop;
+        var plotW = geo.width - geo.padL - geo.padR;
+        var barW = plotW / 24;
+
+        var parts = [];
+        parts.push('<svg class="chart-svg" id="svg-quality" viewBox="0 0 ' + geo.width + ' ' + H + '" role="img" aria-label="Gráfica de calidad por hora">');
+        parts.push('<rect x="' + geo.padL + '" y="' + yTop + '" width="' + plotW + '" height="' + plotH + '" fill="#f4f7f8" rx="3"/>');
+        parts.push(buildDaylightSvg(day, geo, yTop, yBot));
+
+        // Guías horizontales sutiles
+        parts.push('<line x1="' + geo.padL + '" y1="' + (yTop + plotH * 0.5).toFixed(1) + '" x2="' + (geo.width - geo.padR) + '" y2="' + (yTop + plotH * 0.5).toFixed(1) + '" stroke="#e2eaec" stroke-width="1"/>');
+
+        // Etiquetas amanecer / atardecer arriba
+        var xSr = xForHour(day.sunrise, geo);
+        var xSs = xForHour(day.sunset, geo);
+        parts.push('<text x="' + (xSr + 3).toFixed(1) + '" y="' + (yTop + 10) + '" font-size="9" font-weight="600" fill="#856a1f">☀ ' + formatHourFloat(day.sunrise) + '</text>');
+        parts.push('<text x="' + (xSs - 3).toFixed(1) + '" y="' + (yTop + 10) + '" text-anchor="end" font-size="9" font-weight="600" fill="#856a1f">' + formatHourFloat(day.sunset) + '</text>');
+
+        // Etiquetas eje Y
+        parts.push('<text x="' + (geo.padL - 6) + '" y="' + (yTop + 8) + '" text-anchor="end" font-size="9.5" fill="#567079">Bueno</text>');
+        parts.push('<text x="' + (geo.padL - 6) + '" y="' + (yTop + plotH * 0.54).toFixed(1) + '" text-anchor="end" font-size="9.5" fill="#567079">Reg.</text>');
+        parts.push('<text x="' + (geo.padL - 6) + '" y="' + yBot + '" text-anchor="end" font-size="9.5" fill="#567079">Flojo</text>');
+
+        for (var i = 0; i < 24; i++) {
+          var hr = day.hours[i];
+          var qm = qualityMeta(hr.quality);
+          var bh = Math.max(8, Math.round((hr.score / 100) * (plotH - 6)));
+          var x = geo.padL + i * barW + 1.2;
+          var bw = Math.max(3, barW - 2.4);
+          var y = yBot - bh;
+          parts.push('<rect class="q-bar" data-hr="' + i + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh + '" rx="2" fill="' + qm.barHex + '"/>');
+        }
+
+        parts.push('<line x1="' + geo.padL + '" y1="' + yBot + '" x2="' + (geo.width - geo.padR) + '" y2="' + yBot + '" stroke="#c5d6d9" stroke-width="1"/>');
+        parts.push(buildNowLineSvg(day.index, geo, yTop, yBot, true));
+        parts.push(buildAxisHoursSvg(geo, 89));
+
+        // Capa del cursor sincronizado con manija superior
+        parts.push('<g id="cur-quality" pointer-events="none">');
+        parts.push('<line class="cur-line" x1="0" y1="' + (yTop - 2) + '" x2="0" y2="' + yBot + '" stroke="#0d9488" stroke-width="2"/>');
+        parts.push('<path d="M-7,' + (yTop - 13) + ' L7,' + (yTop - 13) + ' L7,' + (yTop - 6) + ' L0,' + yTop + ' L-7,' + (yTop - 6) + ' Z" fill="#0d9488"/>');
+        parts.push('<circle class="cur-dot" cx="0" cy="' + yBot + '" r="4.5" fill="#0d9488" stroke="#fff" stroke-width="2"/>');
+        parts.push('</g>');
+
+        parts.push('</svg>');
+        return parts.join('');
+      }
+
+      function buildWaveChartSvg(day, geo) {
+        var H = 132;
+        var yTop = 16;
+        var yBot = 78;
+        var plotH = yBot - yTop;
+        var plotW = geo.width - geo.padL - geo.padR;
+        var barW = plotW / 24;
+
+        var maxScaleM = Math.max(1.8, Math.ceil(day.maxWave * 2.2) / 2);
+        var parts = [];
+        parts.push('<svg class="chart-svg" id="svg-wave" viewBox="0 0 ' + geo.width + ' ' + H + '" role="img" aria-label="Gráfica de ola, periodo y dirección de swell">');
+        parts.push('<defs><linearGradient id="waveGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0284c7" stop-opacity="0.28"/><stop offset="100%" stop-color="#0284c7" stop-opacity="0.04"/></linearGradient></defs>');
+        parts.push('<rect x="' + geo.padL + '" y="' + yTop + '" width="' + plotW + '" height="' + plotH + '" fill="#f4f7f8" rx="3"/>');
+        parts.push(buildDaylightSvg(day, geo, yTop, yBot));
+
+        // Rejilla Y con unidades
+        [0, 0.5, 1].forEach(function (frac) {
+          var yy = yBot - frac * plotH;
+          var valM = frac * maxScaleM;
+          var lbl = formatHeightNum(valM, state.unit, 1) + state.unit;
+          parts.push('<line x1="' + geo.padL + '" y1="' + yy.toFixed(1) + '" x2="' + (geo.width - geo.padR) + '" y2="' + yy.toFixed(1) + '" stroke="#e2eaec" stroke-width="1"/>');
+          parts.push('<text x="' + (geo.padL - 6) + '" y="' + (yy + 3.5).toFixed(1) + '" text-anchor="end" font-size="9.5" fill="#567079">' + lbl + '</text>');
+        });
+
+        // Barras suaves + curva superior
+        var linePts = [];
+        for (var i = 0; i < 24; i++) {
+          var hr = day.hours[i];
+          var cx = xForHour(i + 0.5, geo);
+          var yy = yBot - (hr.waveM / maxScaleM) * plotH;
+          var bx = geo.padL + i * barW + 1.8;
+          var bw = Math.max(2.5, barW - 3.6);
+          parts.push('<rect x="' + bx.toFixed(1) + '" y="' + yy.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (yBot - yy).toFixed(1) + '" rx="2" fill="#7dd3fc" opacity="0.48"/>');
+          linePts.push({ x: cx, y: yy });
+        }
+
+        // Suave polilínea (catmull simple a path)
+        var dLine = 'M' + linePts[0].x.toFixed(1) + ',' + linePts[0].y.toFixed(1);
+        for (var j = 1; j < linePts.length; j++) {
+          var xc = (linePts[j - 1].x + linePts[j].x) / 2;
+          var yc = (linePts[j - 1].y + linePts[j].y) / 2;
+          dLine += ' Q' + linePts[j - 1].x.toFixed(1) + ',' + linePts[j - 1].y.toFixed(1) + ' ' + xc.toFixed(1) + ',' + yc.toFixed(1);
+        }
+        var lastP = linePts[linePts.length - 1];
+        dLine += ' L' + lastP.x.toFixed(1) + ',' + lastP.y.toFixed(1);
+        var dArea = dLine + ' L' + lastP.x.toFixed(1) + ',' + yBot + ' L' + linePts[0].x.toFixed(1) + ',' + yBot + ' Z';
+        parts.push('<path d="' + dArea + '" fill="url(#waveGrad)"/>');
+        parts.push('<path d="' + dLine + '" fill="none" stroke="var(--wave-line)" stroke-width="2.2" stroke-linecap="round"/>');
+
+        // Fila de periodo y flecha de swell cada 3h
+        parts.push('<text x="' + (geo.padL - 6) + '" y="97" text-anchor="end" font-size="9" font-weight="600" fill="#567079">Per.</text>');
+        parts.push('<text x="' + (geo.padL - 6) + '" y="114" text-anchor="end" font-size="9" font-weight="600" fill="#567079">Swell</text>');
+        var step = geo.width < 390 ? 4 : 3;
+        for (var k = 1; k < 24; k += step) {
+          var khr = day.hours[k];
+          var kx = xForHour(k + 0.5, geo);
+          var rot = Math.round(((khr.swellDeg + 180) % 360 + 360) % 360);
+          parts.push('<text x="' + kx.toFixed(1) + '" y="97" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0c2128">' + khr.periodS + 's</text>');
+          parts.push('<g transform="translate(' + kx.toFixed(1) + ',111) rotate(' + rot + ')" aria-hidden="true"><line x1="0" y1="6" x2="0" y2="-5.5" stroke="#0284c7" stroke-width="1.9" stroke-linecap="round"/><polyline points="-3.8,-1.8 0,-5.8 3.8,-1.8" fill="none" stroke="#0284c7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g>');
+          parts.push('<text x="' + kx.toFixed(1) + '" y="126" text-anchor="middle" font-size="8.5" fill="#567079">' + khr.swellComp + '</text>');
+        }
+
+        parts.push('<line x1="' + geo.padL + '" y1="' + yBot + '" x2="' + (geo.width - geo.padR) + '" y2="' + yBot + '" stroke="#c5d6d9" stroke-width="1"/>');
+        parts.push(buildNowLineSvg(day.index, geo, yTop, yBot, false));
+
+        parts.push('<g id="cur-wave" pointer-events="none">');
+        parts.push('<line class="cur-line" x1="0" y1="' + yTop + '" x2="0" y2="' + yBot + '" stroke="#0d9488" stroke-width="2"/>');
+        parts.push('<circle class="cur-dot" cx="0" cy="' + yBot + '" r="5" fill="#0284c7" stroke="#fff" stroke-width="2"/>');
+        parts.push('</g>');
+
+        parts.push('</svg>');
+        return { svg: parts.join(''), maxScaleM: maxScaleM, yTop: yTop, yBot: yBot };
+      }
+
+      function buildWindChartSvg(day, geo) {
+        var H = 122;
+        var yTop = 14;
+        var yBot = 76;
+        var plotH = yBot - yTop;
+        var plotW = geo.width - geo.padL - geo.padR;
+        var barW = plotW / 24;
+        var maxWind = Math.max(24, Math.ceil(Math.max.apply(null, day.hours.map(function (it) { return it.windKmh; })) / 5) * 5);
+
+        var parts = [];
+        parts.push('<svg class="chart-svg" id="svg-wind" viewBox="0 0 ' + geo.width + ' ' + H + '" role="img" aria-label="Gráfica de viento y dirección por hora">');
+        parts.push('<rect x="' + geo.padL + '" y="' + yTop + '" width="' + plotW + '" height="' + plotH + '" fill="#f4f7f8" rx="3"/>');
+        parts.push(buildDaylightSvg(day, geo, yTop, yBot));
+
+        [0, 0.5, 1].forEach(function (frac) {
+          var yy = yBot - frac * plotH;
+          var val = Math.round(frac * maxWind);
+          parts.push('<line x1="' + geo.padL + '" y1="' + yy.toFixed(1) + '" x2="' + (geo.width - geo.padR) + '" y2="' + yy.toFixed(1) + '" stroke="#e2eaec" stroke-width="1"/>');
+          parts.push('<text x="' + (geo.padL - 6) + '" y="' + (yy + 3.5).toFixed(1) + '" text-anchor="end" font-size="9.5" fill="#567079">' + val + '</text>');
+        });
+
+        for (var i = 0; i < 24; i++) {
+          var hr = day.hours[i];
+          var bh = Math.max(4, (hr.windKmh / maxWind) * plotH);
+          var x = geo.padL + i * barW + 1.5;
+          var bw = Math.max(2.6, barW - 3.0);
+          var col = hr.windKmh <= 10 ? '#14b8a6' : (hr.windKmh <= 18 ? '#f59e0b' : '#dc2626');
+          parts.push('<rect x="' + x.toFixed(1) + '" y="' + (yBot - bh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" fill="' + col + '" opacity="0.88"/>');
+        }
+
+        // Velocidad y flecha en cada hora clave
+        parts.push('<text x="' + (geo.padL - 6) + '" y="94" text-anchor="end" font-size="8.8" font-weight="600" fill="#567079">km/h</text>');
+        parts.push('<text x="' + (geo.padL - 6) + '" y="110" text-anchor="end" font-size="8.8" font-weight="600" fill="#567079">Dir.</text>');
+        var step = geo.width < 390 ? 4 : 3;
+        for (var k = 1; k < 24; k += step) {
+          var khr = day.hours[k];
+          var kx = xForHour(k + 0.5, geo);
+          var rot = Math.round(((khr.windDeg + 180) % 360 + 360) % 360);
+          var acol = khr.windKmh <= 10 ? '#0f766e' : (khr.windKmh <= 18 ? '#b45309' : '#b91c1c');
+          parts.push('<text x="' + kx.toFixed(1) + '" y="94" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0c2128">' + khr.windKmh + '</text>');
+          parts.push('<g transform="translate(' + kx.toFixed(1) + ',108) rotate(' + rot + ')" aria-hidden="true"><line x1="0" y1="6" x2="0" y2="-5.5" stroke="' + acol + '" stroke-width="1.9" stroke-linecap="round"/><polyline points="-3.8,-1.8 0,-5.8 3.8,-1.8" fill="none" stroke="' + acol + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g>');
+        }
+
+        parts.push('<line x1="' + geo.padL + '" y1="' + yBot + '" x2="' + (geo.width - geo.padR) + '" y2="' + yBot + '" stroke="#c5d6d9" stroke-width="1"/>');
+        parts.push(buildNowLineSvg(day.index, geo, yTop, yBot, false));
+
+        parts.push('<g id="cur-wind" pointer-events="none">');
+        parts.push('<line class="cur-line" x1="0" y1="' + yTop + '" x2="0" y2="' + yBot + '" stroke="#0d9488" stroke-width="2"/>');
+        parts.push('<circle class="cur-dot" cx="0" cy="' + yBot + '" r="4.8" fill="#0f766e" stroke="#fff" stroke-width="2"/>');
+        parts.push('</g>');
+
+        parts.push('</svg>');
+        return { svg: parts.join(''), maxWind: maxWind, yTop: yTop, yBot: yBot };
+      }
+
+      function buildTideChartSvg(spot, day, geo) {
+        var H = 166;
+        var yTop = 26;
+        var yBot = 138;
+        var plotH = yBot - yTop;
+        var plotW = geo.width - geo.padL - geo.padR;
+
+        var dayTides = [];
+        for (var tm2 = 0; tm2 <= 1440; tm2 += 30) dayTides.push(tideHeightMeters(spot, day.index, tm2 / 60));
+        var minT = Math.min.apply(null, dayTides) - 0.12;
+        var maxT = Math.max.apply(null, dayTides) + 0.12;
+        if (maxT - minT < 0.5) { var midT = (maxT + minT) / 2; minT = midT - 0.25; maxT = midT + 0.25; }
+        function yForTide(m) {
+          return yBot - ((m - minT) / (maxT - minT)) * plotH;
+        }
+
+        var parts = [];
+        parts.push('<svg class="chart-svg" id="svg-tide" viewBox="0 0 ' + geo.width + ' ' + H + '" role="img" aria-label="Gráfica continua de altura de la marea">');
+        parts.push('<defs><linearGradient id="tideFillGrad" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.46"/>' +
+          '<stop offset="70%" stop-color="#99f6e4" stop-opacity="0.28"/>' +
+          '<stop offset="100%" stop-color="#ccfbf1" stop-opacity="0.10"/>' +
+          '</linearGradient></defs>');
+        parts.push('<rect x="' + geo.padL + '" y="' + yTop + '" width="' + plotW + '" height="' + plotH + '" fill="#f4f7f8" rx="3"/>');
+        parts.push(buildDaylightSvg(day, geo, yTop, yBot));
+
+        // Guías horizontales (0.0, 0.5, 1.0, 1.5 m o equivalente en ft)
+        var ticksM = [minT + (maxT - minT) * 0.08, minT + (maxT - minT) * 0.38, minT + (maxT - minT) * 0.68, minT + (maxT - minT) * 0.95];
+        ticksM.forEach(function (tm) {
+          var yy = yForTide(tm);
+          var lbl = state.unit === 'ft' ? (tm * 3.28084).toFixed(1) + 'ft' : tm.toFixed(1) + 'm';
+          var isZero = Math.abs(tm) < 0.03;
+          parts.push('<line x1="' + geo.padL + '" y1="' + yy.toFixed(1) + '" x2="' + (geo.width - geo.padR) + '" y2="' + yy.toFixed(1) + '" stroke="' + (isZero ? '#b8cdd0' : '#e2eaec') + '" stroke-width="1"' + (isZero ? ' stroke-dasharray="4 3"' : '') + '/>');
+          parts.push('<text x="' + (geo.padL - 6) + '" y="' + (yy + 3.5).toFixed(1) + '" text-anchor="end" font-size="9.5" fill="#567079">' + lbl + '</text>');
+        });
+
+        // Muestreo fino cada 10 min (144 puntos) para una curva de marea realmente suave
+        var samples = [];
+        for (var m = 0; m <= 1440; m += 10) {
+          var hh = m / 60;
+          var ht = tideHeightMeters(spot, day.index, hh);
+          samples.push({ x: xForHour(hh, geo), y: yForTide(ht) });
+        }
+        var dLine = 'M' + samples[0].x.toFixed(1) + ',' + samples[0].y.toFixed(1);
+        for (var s = 1; s < samples.length; s++) {
+          dLine += ' L' + samples[s].x.toFixed(1) + ',' + samples[s].y.toFixed(1);
+        }
+        var dArea = dLine + ' L' + samples[samples.length - 1].x.toFixed(1) + ',' + yBot + ' L' + samples[0].x.toFixed(1) + ',' + yBot + ' Z';
+
+        parts.push('<path d="' + dArea + '" fill="url(#tideFillGrad)"/>');
+        parts.push('<path d="' + dLine + '" fill="none" stroke="#0d9488" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>');
+
+        // Marcadores claros de Pleamar y Bajamar con hora y altura
+        day.tideExtremes.forEach(function (ex) {
+          var exX = xForHour(ex.hour, geo);
+          var exY = yForTide(ex.height);
+          var isHigh = ex.type === 'high';
+          var anchor = exX > geo.width - 54 ? 'end' : (exX < geo.padL + 42 ? 'start' : 'middle');
+          var lblX = anchor === 'end' ? exX + 2 : (anchor === 'start' ? exX - 2 : exX);
+          var lblY1 = isHigh ? Math.max(12, exY - 16) : Math.min(yBot - 14, exY + 17);
+          var lblY2 = isHigh ? lblY1 + 10 : lblY1 + 10;
+          // Evitar que el texto bajo choque con el borde inferior
+          if (!isHigh && lblY2 > yBot - 2) {
+            lblY1 = exY - 19;
+            lblY2 = exY - 9;
+          }
+          var col = isHigh ? '#0f766e' : '#0369a1';
+          parts.push('<circle cx="' + exX.toFixed(1) + '" cy="' + exY.toFixed(1) + '" r="4" fill="#fff" stroke="' + col + '" stroke-width="2.2"/>');
+          parts.push('<text x="' + lblX.toFixed(1) + '" y="' + lblY1.toFixed(1) + '" text-anchor="' + anchor + '" font-size="9.5" font-weight="700" fill="' + col + '">' + (isHigh ? '▲ ' : '▼ ') + formatTideHeight(ex.height, state.unit) + '</text>');
+          parts.push('<text x="' + lblX.toFixed(1) + '" y="' + lblY2.toFixed(1) + '" text-anchor="' + anchor + '" font-size="9" font-weight="600" fill="#38525b">' + formatHourFloat(ex.hour) + '</text>');
+        });
+
+        parts.push('<line x1="' + geo.padL + '" y1="' + yBot + '" x2="' + (geo.width - geo.padR) + '" y2="' + yBot + '" stroke="#c5d6d9" stroke-width="1"/>');
+        parts.push(buildNowLineSvg(day.index, geo, yTop, yBot, false));
+        parts.push(buildAxisHoursSvg(geo, 155));
+
+        // Cursor sincronizado en la curva de marea con punto, manija flecha y etiqueta flotante
+        parts.push('<g id="cur-tide" pointer-events="none">');
+        parts.push('<line class="cur-line" x1="0" y1="' + yTop + '" x2="0" y2="' + yBot + '" stroke="#0d9488" stroke-width="2.2"/>');
+        parts.push('<path d="M-6,' + (yBot + 2) + ' L6,' + (yBot + 2) + ' L0,' + (yBot - 6) + ' Z" fill="#0d9488"/>');
+        parts.push('<g id="cur-tide-dot-group">');
+        parts.push('<circle cx="0" cy="0" r="9.5" fill="#0d9488" opacity="0.20"/>');
+        parts.push('<circle cx="0" cy="0" r="6" fill="#0d9488" stroke="#fff" stroke-width="2.4"/>');
+        parts.push('</g>');
+        parts.push('<g id="cur-tide-badge">');
+        parts.push('<rect id="cur-tide-badge-bg" x="-36" y="0" width="72" height="20" rx="5" fill="#0c2128"/>');
+        parts.push('<text id="cur-tide-badge-txt" x="0" y="13.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">0.00 m ↑</text>');
+        parts.push('</g>');
+        parts.push('</g>');
+
+        parts.push('</svg>');
+        return { svg: parts.join(''), minT: minT, maxT: maxT, yTop: yTop, yBot: yBot, yForTide: yForTide };
+      }
+
+      var currentChartMeta = null;
+
+      function updateCursorUI() {
+        var spot = SPOTS.find(function (s) { return s.id === state.selectedSpotId; }) || SPOTS[0];
+        var day = FORECAST_BY_ID[spot.id].days[state.selectedDay];
+        var hFloat = clamp(state.cursorHour, 0, 24);
+        var nearestHour = clamp(Math.round(hFloat), 0, 23);
+        var hr = day.hours[nearestHour];
+
+        // Marea interpolada suavemente entre horas
+        var tideM = tideHeightMeters(spot, day.index, hFloat);
+        var trend = tideTrendInfo(spot, day.index, hFloat);
+        var qm = qualityMeta(hr.quality);
+        var isDaylight = hFloat >= day.sunrise && hFloat <= day.sunset;
+        var isNowNear = day.index === 0 && Math.abs(hFloat - getNowHourFloat()) < 0.28;
+
+        // 1. Actualizar panel de lectura superior (solo textContent / innerHTML seguro)
+        var elTime = document.getElementById('ro-time');
+        if (!elTime) return;
+
+        elTime.textContent = formatHourFloat(hFloat);
+        document.getElementById('ro-day-tag').textContent =
+          day.dayName + ' ' + day.dateShort + ' · ' + (isNowNear ? 'Hora actual' : (isDaylight ? 'Luz de día' : 'Noche'));
+
+        var roQ = document.getElementById('ro-quality');
+        roQ.className = 'readout-quality ' + qm.cls;
+        roQ.innerHTML = qm.icon + qm.label;
+
+        document.getElementById('ro-tide').textContent = formatTideHeight(tideM, state.unit);
+        var roTideSub = document.getElementById('ro-tide-sub');
+        roTideSub.textContent = trend.symbol + ' ' + trend.label;
+        roTideSub.style.color = trend.color;
+
+        document.getElementById('ro-wave').textContent = formatHeight(hr.waveM, state.unit);
+        document.getElementById('ro-wave-sub').textContent = 'Hora ' + formatHourInt(nearestHour) + (typeof hr.waterTempC === 'number' ? ' · agua ' + Math.round(hr.waterTempC) + '°C' : '');
+
+        document.getElementById('ro-swell').innerHTML = hr.periodS + ' s ' + arrowSvg(hr.swellDeg, '#0284c7', 16);
+        document.getElementById('ro-swell-sub').textContent = 'Swell ' + hr.swellComp + ' ' + hr.swellDeg + '°';
+
+        document.getElementById('ro-wind').innerHTML = hr.windKmh + ' km/h ' + arrowSvg(hr.windDeg, '#38525b', 16);
+        document.getElementById('ro-wind-sub').textContent = 'Del ' + hr.windComp + ' (' + hr.windDeg + '°)' + (typeof hr.gustKmh === 'number' ? ' · rachas ' + hr.gustKmh : '');
+
+        // 2. Actualizar slider táctil y fila de horas
+        var range = document.getElementById('time-range');
+        if (range && document.activeElement !== range) {
+          range.value = String(Math.round(hFloat * 60));
+        }
+
+        document.querySelectorAll('.hour-btn').forEach(function (btn) {
+          var bh = Number(btn.getAttribute('data-hour-tap'));
+          var dist = Math.abs(hFloat - bh);
+          btn.classList.toggle('is-active', dist <= 1.0 && (bh === Math.round(hFloat / 2) * 2 || (hFloat > 23 && bh === 22)));
+        });
+
+        // 3. Mover cursores sincronizados en los 4 SVG (sin reconstruir el DOM)
+        if (!currentChartMeta) return;
+        var geo = chartGeometry;
+        var cx = xForHour(hFloat, geo);
+
+        // Calidad
+        var curQ = document.getElementById('cur-quality');
+        if (curQ) {
+          curQ.setAttribute('transform', 'translate(' + cx.toFixed(1) + ',0)');
+          var qy = 74 - Math.max(8, Math.round((hr.score / 100) * (56 - 6)));
+          var qDot = curQ.querySelector('.cur-dot');
+          if (qDot) {
+            qDot.setAttribute('cy', qy.toFixed(1));
+            qDot.setAttribute('fill', qm.barHex);
+          }
+        }
+        document.querySelectorAll('#svg-quality .q-bar').forEach(function (bar) {
+          var bi = Number(bar.getAttribute('data-hr'));
+          bar.setAttribute('opacity', bi === nearestHour ? '1' : '0.68');
+        });
+
+        // Ola
+        var curW = document.getElementById('cur-wave');
+        if (curW) {
+          curW.setAttribute('transform', 'translate(' + cx.toFixed(1) + ',0)');
+          var wm = currentChartMeta.wave;
+          var wy = wm.yBot - (hr.waveM / wm.maxScaleM) * (wm.yBot - wm.yTop);
+          var wDot = curW.querySelector('.cur-dot');
+          if (wDot) wDot.setAttribute('cy', wy.toFixed(1));
+        }
+
+        // Viento
+        var curWi = document.getElementById('cur-wind');
+        if (curWi) {
+          curWi.setAttribute('transform', 'translate(' + cx.toFixed(1) + ',0)');
+          var wim = currentChartMeta.wind;
+          var wiy = wim.yBot - Math.max(4, (hr.windKmh / wim.maxWind) * (wim.yBot - wim.yTop));
+          var wiDot = curWi.querySelector('.cur-dot');
+          if (wiDot) wiDot.setAttribute('cy', wiy.toFixed(1));
+        }
+
+        // Marea (suave minuto a minuto)
+        var curT = document.getElementById('cur-tide');
+        if (curT) {
+          curT.setAttribute('transform', 'translate(' + cx.toFixed(1) + ',0)');
+          var ty = currentChartMeta.tide.yForTide(tideM);
+          var dotGrp = document.getElementById('cur-tide-dot-group');
+          if (dotGrp) dotGrp.setAttribute('transform', 'translate(0,' + ty.toFixed(1) + ')');
+
+          var badge = document.getElementById('cur-tide-badge');
+          var badgeTxt = document.getElementById('cur-tide-badge-txt');
+          if (badge && badgeTxt) {
+            badgeTxt.textContent = formatTideHeight(tideM, state.unit) + ' ' + trend.symbol;
+            // Mantener la etiqueta dentro de los bordes izquierdo/derecho
+            var shiftX = 0;
+            if (cx - 38 < geo.padL) shiftX = geo.padL - (cx - 38);
+            else if (cx + 38 > geo.width - geo.padR) shiftX = (geo.width - geo.padR) - (cx + 38);
+            var badgeY = ty < currentChartMeta.tide.yTop + 30 ? ty + 14 : ty - 30;
+            badge.setAttribute('transform', 'translate(' + shiftX.toFixed(1) + ',' + badgeY.toFixed(1) + ')');
+          }
+        }
+      }
+
+      function renderCharts() {
+        var block = document.getElementById('charts-block');
+        if (!block) return;
+        var spot = SPOTS.find(function (s) { return s.id === state.selectedSpotId; }) || SPOTS[0];
+        var day = FORECAST_BY_ID[spot.id].days[state.selectedDay];
+
+        var w = measureChartWidth();
+        chartGeometry = { width: w, padL: 44, padR: 14 };
+
+        var qSvg = buildQualityChartSvg(day, chartGeometry);
+        var wRes = buildWaveChartSvg(day, chartGeometry);
+        var wiRes = buildWindChartSvg(day, chartGeometry);
+        var tRes = buildTideChartSvg(spot, day, chartGeometry);
+
+        currentChartMeta = {
+          wave: { maxScaleM: wRes.maxScaleM, yTop: wRes.yTop, yBot: wRes.yBot },
+          wind: { maxWind: wiRes.maxWind, yTop: wiRes.yTop, yBot: wiRes.yBot },
+          tide: { yTop: tRes.yTop, yBot: tRes.yBot, yForTide: tRes.yForTide }
+        };
+
+        var extremesHtml = day.tideExtremes.map(function (ex) {
+          var isHigh = ex.type === 'high';
+          return '<span class="tide-extreme-item">' +
+            '<span style="color:' + (isHigh ? '#0f766e' : '#0369a1') + ';font-weight:700;">' + (isHigh ? '▲' : '▼') + ' ' + ex.label + '</span>' +
+            '<strong class="tabular">' + formatHourFloat(ex.hour) + '</strong>' +
+            '<span class="tabular">(' + formatTideHeight(ex.height, state.unit) + ')</span>' +
+          '</span>';
+        }).join('');
+
+        block.innerHTML = '' +
+          '<div class="chart-section" data-chart-scrub="1">' +
+            '<div class="chart-head">' +
+              '<h3 class="chart-title">1. Calidad por hora</h3>' +
+              '<span class="chart-meta">Bueno · Regular · Flojo</span>' +
+            '</div>' +
+            qSvg +
+          '</div>' +
+          '<div class="chart-section" data-chart-scrub="1">' +
+            '<div class="chart-head">' +
+              '<h3 class="chart-title">2. Ola y swell</h3>' +
+              '<span class="chart-meta tabular">Altura (' + state.unit + ') · Periodo (s)</span>' +
+            '</div>' +
+            wRes.svg +
+          '</div>' +
+          '<div class="chart-section" data-chart-scrub="1">' +
+            '<div class="chart-head">' +
+              '<h3 class="chart-title">3. Viento</h3>' +
+              '<span class="chart-meta">Velocidad (km/h) y dirección</span>' +
+            '</div>' +
+            wiRes.svg +
+          '</div>' +
+          '<div class="chart-section" data-chart-scrub="1">' +
+            '<div class="chart-head">' +
+              '<h3 class="chart-title">4. Marea continua</h3>' +
+              '<span class="chart-meta tabular">Altura (' + state.unit + ') · Curva interpolada</span>' +
+            '</div>' +
+            tRes.svg +
+            '<div class="tide-extremes-list">' + extremesHtml + '</div>' +
+          '</div>';
+
+        bindChartScrubbing();
+        updateCursorUI();
+      }
+
+      function bindChartScrubbing() {
+        var sections = document.querySelectorAll('#charts-block .chart-section');
+        sections.forEach(function (sec) {
+          var svg = sec.querySelector('svg');
+          if (!svg) return;
+          var dragging = false;
+          var startX = 0;
+          var startY = 0;
+          var lockedHorizontal = false;
+
+          sec.addEventListener('pointerdown', function (e) {
+            if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+            dragging = true;
+            lockedHorizontal = e.pointerType === 'mouse';
+            startX = e.clientX;
+            startY = e.clientY;
+            state.cursorHour = hourFromClientX(e.clientX, svg);
+            updateCursorUI();
+            if (e.pointerType === 'mouse') {
+              try { sec.setPointerCapture(e.pointerId); } catch (err) {}
+            }
+          });
+
+          sec.addEventListener('pointermove', function (e) {
+            if (!dragging) return;
+            if (!lockedHorizontal) {
+              var dx = Math.abs(e.clientX - startX);
+              var dy = Math.abs(e.clientY - startY);
+              if (dx > 6 && dx >= dy) {
+                lockedHorizontal = true;
+                try { sec.setPointerCapture(e.pointerId); } catch (err) {}
+              } else if (dy > 10 && dy > dx) {
+                // Dejar que el usuario haga scroll vertical normalmente
+                dragging = false;
+                return;
+              }
+            }
+            if (lockedHorizontal) {
+              if (e.cancelable) e.preventDefault();
+              state.cursorHour = hourFromClientX(e.clientX, svg);
+              updateCursorUI();
+            }
+          });
+
+          function stopDrag() {
+            dragging = false;
+            lockedHorizontal = false;
+          }
+          sec.addEventListener('pointerup', stopDrag);
+          sec.addEventListener('pointercancel', stopDrag);
+        });
+      }
+
+      function renderDetailFavButton() {
+        var btn = document.getElementById('detail-fav-btn');
+        if (!btn) return;
+        var spot = SPOTS.find(function (s) { return s.id === state.selectedSpotId; });
+        var fav = spot ? isFav(spot.id) : false;
+        btn.setAttribute('aria-pressed', fav ? 'true' : 'false');
+        btn.innerHTML = starSvg(fav);
+        if (spot) {
+          btn.setAttribute('aria-label', (fav ? 'Quitar de favoritos: ' : 'Agregar a favoritos: ') + spot.name);
+        }
+      }
+
+      function renderReportsList() {
+        var wrap = document.getElementById('reports-list');
+        if (!wrap) return;
+        var items = getSpotReports(state.selectedSpotId);
+        wrap.innerHTML = '';
+
+        if (items.length === 0) {
+          var p = document.createElement('p');
+          p.className = 'no-reports';
+          p.textContent = 'Todavía no hay reportes guardados para este spot en tu navegador.';
+          wrap.appendChild(p);
+          return;
+        }
+
+        items.forEach(function (r) {
+          var card = document.createElement('div');
+          card.className = 'report-item';
+
+          var top = document.createElement('div');
+          top.className = 'report-item-top';
+
+          var timeSpan = document.createElement('span');
+          timeSpan.className = 'report-time tabular';
+          var dt = new Date(r.ts);
+          var today = new Date();
+          var sameDay = dt.toDateString() === today.toDateString();
+          var timeStr = (dt.getHours() < 10 ? '0' : '') + dt.getHours() + ':' + (dt.getMinutes() < 10 ? '0' : '') + dt.getMinutes();
+          timeSpan.textContent = (sameDay ? 'Hoy ' : DAYS_ES[dt.getDay()] + ' ' + dt.getDate() + ' ' + MONTHS_ES[dt.getMonth()] + ' · ') + timeStr;
+
+          var delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'report-del';
+          delBtn.textContent = 'Borrar';
+          delBtn.addEventListener('click', function () {
+            deleteSpotReport(state.selectedSpotId, r.id);
+          });
+
+          top.appendChild(timeSpan);
+          top.appendChild(delBtn);
+
+          var facts = document.createElement('div');
+          facts.className = 'report-facts';
+          facts.textContent = 'Ola: ' + r.size + ' · Viento: ' + r.wind + ' · Gente: ' + r.crowd;
+
+          card.appendChild(top);
+          card.appendChild(facts);
+
+          if (r.comment) {
+            var com = document.createElement('p');
+            com.className = 'report-comment';
+            com.textContent = r.comment; // Seguro contra XSS
+            card.appendChild(com);
+          }
+
+          wrap.appendChild(card);
+        });
+      }
+
+      function renderDetail() {
+        var spot = SPOTS.find(function (s) { return s.id === state.selectedSpotId; }) || SPOTS[0];
+        var fc = FORECAST_BY_ID[spot.id];
+        var day = fc.days[state.selectedDay];
+        var qmDay = qualityMeta(day.quality);
+        var fav = isFav(spot.id);
+
+        var daysHtml = fc.days.map(function (d) {
+          var qm = qualityMeta(d.quality);
+          var pressed = d.index === state.selectedDay;
+          return '<button type="button" class="day-btn" data-day-idx="' + d.index + '" aria-pressed="' + (pressed ? 'true' : 'false') + '">' +
+            '<span class="day-name">' + d.dayName + '</span>' +
+            '<span class="day-date tabular">' + d.dateNum + ' ' + MONTHS_ES[d.date.getMonth()] + '</span>' +
+            '<span class="day-bar" style="background:' + qm.barHex + ';"></span>' +
+            '<span class="day-height tabular">' + formatHeightNum(d.maxWave, state.unit, 1) + state.unit + '</span>' +
+            '<span class="day-qword">' + qm.short + '</span>' +
+          '</button>';
+        }).join('');
+
+        var hourButtonsHtml = '';
+        for (var h = 0; h <= 22; h += 2) {
+          var hr = day.hours[h];
+          var qmh = qualityMeta(hr.quality);
+          hourButtonsHtml += '<button type="button" class="hour-btn" data-hour-tap="' + h + '">' +
+            '<span class="tabular">' + (h < 10 ? '0' : '') + h + 'h</span>' +
+            '<span class="h-bar" style="background:' + qmh.barHex + ';"></span>' +
+          '</button>';
+        }
+
+        var sizeOpts = ['Chico / Rodilla', 'Cintura', 'Pecho', 'Hombro', 'Cabeza+'];
+        var windOpts = ['Calma', 'De tierra', 'Cruzado', 'De mar'];
+        var crowdOpts = ['Solo / Casi nadie', 'Tranquilo', 'Movido', 'Muy lleno'];
+
+        function buildChoices(group, opts, current) {
+          return opts.map(function (o) {
+            return '<button type="button" class="choice-btn" data-rgroup="' + group + '" data-rval="' + escapeAttr(o) + '" aria-pressed="' + (current === o ? 'true' : 'false') + '">' + escapeAttr(o) + '</button>';
+          }).join('');
+        }
+
+        var detailEl = document.getElementById('spot-detail');
+        detailEl.innerHTML = '' +
+          '<article class="detail-card">' +
+            '<div class="detail-head">' +
+              '<div>' +
+                '<h2 class="detail-title">' + escapeAttr(spot.name) + '</h2>' +
+                '<div class="detail-meta">' +
+                  '<span>' + escapeAttr(spot.zone) + '</span>' +
+                  '<span aria-hidden="true">·</span>' +
+                  '<span>Spot provisional</span>' +
+                  '<span aria-hidden="true">·</span>' +
+                  '<span class="tabular">' + spot.lat.toFixed(3) + ', ' + spot.lon.toFixed(3) + '</span>' +
+                '</div>' +
+              '</div>' +
+              '<button type="button" class="fav-btn" id="detail-fav-btn" aria-pressed="' + (fav ? 'true' : 'false') + '" aria-label="' + (fav ? 'Quitar de favoritos: ' : 'Agregar a favoritos: ') + escapeAttr(spot.name) + '">' +
+                starSvg(fav) +
+              '</button>' +
+            '</div>' +
+
+            '<div class="calibration-row">' +
+              '<span><strong>' + escapeAttr(spot.calibrationStatus) + '</strong></span>' +
+              '<span>Fuente: ' + escapeAttr(DATA_SOURCE.label) + '</span>' +
+            '</div>' +
+
+            '<div class="days-wrap">' +
+              '<div class="days-label">' +
+                '<span>Pronóstico de 7 días</span>' +
+                '<span class="q-label ' + qmDay.cls + '" style="font-size:13px;">' + qmDay.icon + day.dayName + ': ' + qmDay.label + '</span>' +
+              '</div>' +
+              '<div class="days-strip" role="group" aria-label="Elegir día">' + daysHtml + '</div>' +
+            '</div>' +
+
+            '<div class="day-summary">' +
+              '<span>Ola del día: <strong class="tabular">' + formatHeightNum(day.minWave, state.unit) + '–' + formatHeight(day.maxWave, state.unit) + '</strong></span>' +
+              '<span>Mejor ventana: <strong class="tabular">' + day.bestWindow.text + '</strong></span>' +
+              '<span>Luz solar: <strong class="tabular">' + formatHourFloat(day.sunrise) + '–' + formatHourFloat(day.sunset) + '</strong></span>' +
+            '</div>' +
+
+            /* Panel de lectura fijo arriba de las gráficas */
+            '<div class="readout-panel" aria-live="polite">' +
+              '<div class="readout-top">' +
+                '<div class="readout-time-group">' +
+                  '<span class="readout-time tabular" id="ro-time">09:00</span>' +
+                  '<span class="readout-day-tag" id="ro-day-tag">Hoy</span>' +
+                '</div>' +
+                '<span class="readout-quality q-good" id="ro-quality"></span>' +
+              '</div>' +
+
+              '<div class="readout-grid">' +
+                '<div class="ro-item">' +
+                  '<span class="ro-label">Marea (suave)</span>' +
+                  '<span class="ro-val is-tide tabular" id="ro-tide">--</span>' +
+                  '<span class="ro-sub" id="ro-tide-sub">--</span>' +
+                '</div>' +
+                '<div class="ro-item">' +
+                  '<span class="ro-label">Ola</span>' +
+                  '<span class="ro-val tabular" id="ro-wave">--</span>' +
+                  '<span class="ro-sub tabular" id="ro-wave-sub">--</span>' +
+                '</div>' +
+                '<div class="ro-item">' +
+                  '<span class="ro-label">Periodo y swell</span>' +
+                  '<span class="ro-val tabular" id="ro-swell">--</span>' +
+                  '<span class="ro-sub tabular" id="ro-swell-sub">--</span>' +
+                '</div>' +
+                '<div class="ro-item">' +
+                  '<span class="ro-label">Viento</span>' +
+                  '<span class="ro-val tabular" id="ro-wind">--</span>' +
+                  '<span class="ro-sub tabular" id="ro-wind-sub">--</span>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="readout-hint">' +
+                '<span>Toca o arrastra sobre cualquier gráfica para mover el cursor.</span>' +
+                '<span>Marea interpolada entre horas · Resto hora más cercana</span>' +
+              '</div>' +
+            '</div>' +
+
+            /* Bloque de 4 gráficas sincronizadas */
+            '<div class="charts-block" id="charts-block"></div>' +
+
+            /* Slider + fila táctil de horas para manos mojadas */
+            '<div class="scrubber-controls">' +
+              '<div class="range-wrap">' +
+                '<span class="range-label tabular">00:00</span>' +
+                '<input type="range" class="time-range" id="time-range" min="0" max="1440" step="10" value="' + Math.round(state.cursorHour * 60) + '" aria-label="Recorrer la hora del día" />' +
+                '<span class="range-label tabular">24:00</span>' +
+              '</div>' +
+              '<div class="hour-tap-label">Toca una hora rápida (útil con manos mojadas)</div>' +
+              '<div class="hour-grid">' + hourButtonsHtml + '</div>' +
+            '</div>' +
+
+            '<div class="units-legend">' +
+              '<strong>Unidades y lectura:</strong> ' +
+              'Ola y marea en <strong>' + (state.unit === 'ft' ? 'pies (ft)' : 'metros (m)') + '</strong> (puedes cambiar entre m y ft arriba). ' +
+              'Periodo en <strong>segundos (s)</strong>. Viento en <strong>km/h</strong>. ' +
+              'Las flechas muestran hacia dónde avanza el swell o sopla el viento; el texto indica de dónde viene (ej. ONO 290°). ' +
+              'Franja sombreada = luz del día (amanecer a atardecer).' +
+            '</div>' +
+
+            '<div class="honest-warning" role="note">' +
+              '<strong>Aviso:</strong> Pronóstico de referencia (modelo Open-Meteo). La calificación es genérica: aún no usa la calibración local de cada punto ni la marea. Revisa el mar antes de entrar y confirma las condiciones en el punto.' +
+            '</div>' +
+          '</article>' +
+
+          /* Reporte manual */
+          '<section class="reports-card" aria-label="Reporte manual del punto">' +
+            '<h3 class="reports-title">Reporte manual en ' + escapeAttr(spot.name) + '</h3>' +
+            '<p class="reports-sub">Si estás en el punto, anota cómo se ve el mar. Se guarda solo en este navegador (no se envía a ningún servidor).</p>' +
+
+            '<form id="report-form" novalidate>' +
+              '<div class="form-group">' +
+                '<span class="form-label">Tamaño aproximado</span>' +
+                '<div class="choice-row" role="group" aria-label="Tamaño aproximado">' + buildChoices('size', sizeOpts, state.draftReport.size) + '</div>' +
+              '</div>' +
+
+              '<div class="form-group">' +
+                '<span class="form-label">Viento</span>' +
+                '<div class="choice-row" role="group" aria-label="Viento">' + buildChoices('wind', windOpts, state.draftReport.wind) + '</div>' +
+              '</div>' +
+
+              '<div class="form-group">' +
+                '<span class="form-label">Gente en el agua</span>' +
+                '<div class="choice-row" role="group" aria-label="Gente en el agua">' + buildChoices('crowd', crowdOpts, state.draftReport.crowd) + '</div>' +
+              '</div>' +
+
+              '<div class="form-group">' +
+                '<label class="form-label" for="report-comment">Comentario breve (opcional)</label>' +
+                '<textarea class="report-textarea" id="report-comment" maxlength="180" placeholder="Ej. Sets limpios en la derecha, un poco de resaca al entrar…"></textarea>' +
+                '<div class="char-count tabular" id="char-count">0 / 180</div>' +
+              '</div>' +
+
+              '<button type="submit" class="submit-btn">Guardar reporte en este navegador</button>' +
+              '<div class="form-msg" id="report-msg" aria-live="polite"></div>' +
+            '</form>' +
+
+            '<div class="report-list" id="reports-list"></div>' +
+          '</section>';
+
+        // Enlazar controles del detalle
+        document.getElementById('detail-fav-btn').addEventListener('click', function () {
+          toggleFav(spot.id);
+        });
+
+        detailEl.querySelectorAll('.day-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var nextDay = Number(btn.getAttribute('data-day-idx'));
+            state.selectedDay = nextDay;
+            state.cursorHour = nextDay === 0 ? getNowHourFloat() : 9.0;
+            renderDetail();
+          });
+        });
+
+        var range = document.getElementById('time-range');
+        range.addEventListener('input', function () {
+          state.cursorHour = Number(range.value) / 60;
+          updateCursorUI();
+        });
+
+        detailEl.querySelectorAll('.hour-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.cursorHour = Number(btn.getAttribute('data-hour-tap'));
+            updateCursorUI();
+          });
+        });
+
+        detailEl.querySelectorAll('.choice-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var g = btn.getAttribute('data-rgroup');
+            var v = btn.getAttribute('data-rval');
+            state.draftReport[g] = v;
+            detailEl.querySelectorAll('.choice-btn[data-rgroup="' + g + '"]').forEach(function (other) {
+              other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+            });
+          });
+        });
+
+        var commentEl = document.getElementById('report-comment');
+        var charCount = document.getElementById('char-count');
+        commentEl.value = state.draftReport.comment || '';
+        charCount.textContent = commentEl.value.length + ' / 180';
+        commentEl.addEventListener('input', function () {
+          state.draftReport.comment = commentEl.value;
+          charCount.textContent = commentEl.value.length + ' / 180';
+        });
+
+        document.getElementById('report-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var text = (commentEl.value || '').trim().slice(0, 180);
+          addSpotReport(spot.id, {
+            id: 'r_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            ts: Date.now(),
+            size: state.draftReport.size,
+            wind: state.draftReport.wind,
+            crowd: state.draftReport.crowd,
+            comment: text
+          });
+          state.draftReport.comment = '';
+          commentEl.value = '';
+          charCount.textContent = '0 / 180';
+          var msg = document.getElementById('report-msg');
+          msg.className = 'form-msg is-ok';
+          msg.textContent = 'Reporte guardado en este navegador.';
+          renderReportsList();
+        });
+
+        renderCharts();
+        renderReportsList();
+
+        // Observar cambios de tamaño para mantener los SVG siempre nítidos (móvil y escritorio)
+        if (activeResizeObserver) activeResizeObserver.disconnect();
+        if (typeof ResizeObserver !== 'undefined') {
+          var block = document.getElementById('charts-block');
+          var lastW = measureChartWidth();
+          activeResizeObserver = new ResizeObserver(function () {
+            var nextW = measureChartWidth();
+            if (Math.abs(nextW - lastW) >= 8) {
+              lastW = nextW;
+              renderCharts();
+            }
+          });
+          if (block) activeResizeObserver.observe(block);
+        }
+      }
+
+      /* =====================================================================
+         7. NAVEGACIÓN, UNIDADES, FILTROS Y DESCARGA DEL HTML AUTOCONTENIDO
+         ===================================================================== */
+      function setMobileView(view) {
+        state.mobileView = view;
+        var listPane = document.getElementById('list-pane');
+        var detailPane = document.getElementById('detail-pane');
+        if (view === 'detail') {
+          listPane.classList.add('view-hidden-mobile');
+          detailPane.classList.remove('view-hidden-mobile');
+          window.scrollTo({ top: 0, behavior: 'auto' });
+          // Recalcular ancho real del SVG ahora que el panel está visible
+          requestAnimationFrame(function () {
+            renderCharts();
+          });
+        } else {
+          detailPane.classList.add('view-hidden-mobile');
+          listPane.classList.remove('view-hidden-mobile');
+        }
+      }
+
+      function openSpot(spotId) {
+        state.selectedSpotId = spotId;
+        state.selectedDay = 0;
+        state.cursorHour = getNowHourFloat();
+        renderList();
+        renderDetail();
+        if (window.innerWidth < 1400) {
+          setMobileView('detail');
+        }
+      }
+
+      function setUnit(unit) {
+        state.unit = unit === 'ft' ? 'ft' : 'm';
+        saveJson(STORAGE_UNIT, state.unit);
+        document.querySelectorAll('.unit-btn').forEach(function (b) {
+          b.setAttribute('aria-pressed', b.getAttribute('data-unit') === state.unit ? 'true' : 'false');
+        });
+        renderList();
+        renderDetail();
+      }
+
+      // Delegación de eventos para la lista de spots
+      document.getElementById('spot-list').addEventListener('click', function (e) {
+        var favBtn = e.target.closest('[data-fav-spot]');
+        if (favBtn) {
+          e.stopPropagation();
+          toggleFav(favBtn.getAttribute('data-fav-spot'));
+          return;
+        }
+        var openEl = e.target.closest('[data-open-spot]');
+        if (openEl) {
+          openSpot(openEl.getAttribute('data-open-spot'));
+        }
+      });
+
+      document.querySelectorAll('.unit-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          setUnit(btn.getAttribute('data-unit'));
+        });
+      });
+
+      document.getElementById('tab-all').addEventListener('click', function () {
+        state.filter = 'all';
+        renderList();
+      });
+
+      document.getElementById('tab-fav').addEventListener('click', function () {
+        state.filter = 'fav';
+        renderList();
+      });
+
+      document.getElementById('back-to-list').addEventListener('click', function () {
+        setMobileView('list');
+      });
+
+      document.getElementById('brand-home').addEventListener('click', function () {
+        if (window.innerWidth < 1400) setMobileView('list');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+
+      // Botón para guardar una copia limpia de este archivo HTML autocontenido
+      document.getElementById('download-html-btn').addEventListener('click', function () {
+        var clone = document.documentElement.cloneNode(true);
+        var clList = clone.querySelector('#spot-list');
+        var clDetail = clone.querySelector('#spot-detail');
+        if (clList) clList.innerHTML = '';
+        if (clDetail) clDetail.innerHTML = '';
+        var htmlStr = '<!doctype html>\n' + clone.outerHTML;
+        var blob = new Blob([htmlStr], { type: 'text/html;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'forecast-bahia-de-banderas.html';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      });
+
+
+      /* =====================================================================
+         8. DATOS REALES: OPEN-METEO MARINE + WEATHER (una petición por API,
+            los 9 spots en lote). Si falla, quedan los datos de ejemplo
+            marcados como tales; nunca se disfrazan de reales.
+         ===================================================================== */
+      function setSourceBanner(title, detail) {
+        var t = document.getElementById('source-title');
+        var d = document.getElementById('source-detail');
+        if (t) t.textContent = title;
+        if (d) d.textContent = detail;
+      }
+
+      function numOr(v, fallback) {
+        return (typeof v === 'number' && isFinite(v)) ? v : fallback;
+      }
+
+      function buildRealForecast(spot, marine, weather) {
+        var mH = marine.hourly || {};
+        var wH = weather.hourly || {};
+        var mIndex = {};
+        (mH.time || []).forEach(function (t, i) { mIndex[t] = i; });
+        var wIndex = {};
+        (wH.time || []).forEach(function (t, i) { wIndex[t] = i; });
+        if (!mH.time || !mH.time[0]) return null;
+        spot._tideHourly = (mH.sea_level_height_msl || []).slice();
+        var baseParts = mH.time[0].slice(0, 10).split('-');
+        var days = [];
+        for (var d = 0; d < 7; d++) {
+          var date = new Date(+baseParts[0], +baseParts[1] - 1, +baseParts[2] + d, 12, 0, 0, 0);
+          var ymd = date.getFullYear() + '-' +
+            String(date.getMonth() + 1).padStart(2, '0') + '-' +
+            String(date.getDate()).padStart(2, '0');
+          var sun = estimateSunTimes(date);
+          if (weather.daily && weather.daily.sunrise && weather.daily.sunrise[d]) {
+            var sr = weather.daily.sunrise[d].slice(11, 16).split(':');
+            var ss = weather.daily.sunset[d].slice(11, 16).split(':');
+            sun = { sunrise: (+sr[0]) + (+sr[1]) / 60, sunset: (+ss[0]) + (+ss[1]) / 60 };
+          }
+          var hours = [], minWave = Infinity, maxWave = -Infinity, avgSum = 0, avgCnt = 0;
+          for (var h = 0; h < 24; h++) {
+            var key = ymd + 'T' + String(h).padStart(2, '0') + ':00';
+            var mi = mIndex[key], wi = wIndex[key];
+            var swellM = mi !== undefined ? numOr(mH.swell_wave_height[mi], null) : null;
+            var waveM = mi !== undefined ? numOr(mH.wave_height[mi], swellM) : null;
+            if (waveM === null) waveM = 0;
+            var periodS = mi !== undefined ? Math.round(numOr(mH.swell_wave_period[mi], numOr(mH.wave_period[mi], 0))) : 0;
+            var swellDeg = mi !== undefined ? Math.round(numOr(mH.swell_wave_direction[mi], numOr(mH.wave_direction[mi], 0))) : 0;
+            var windKmh = wi !== undefined ? Math.round(numOr(wH.wind_speed_10m[wi], 0)) : 0;
+            var windDeg = wi !== undefined ? Math.round(numOr(wH.wind_direction_10m[wi], 0)) : 0;
+            var gustKmh = wi !== undefined ? Math.round(numOr(wH.wind_gusts_10m[wi], windKmh)) : windKmh;
+            var waterTempC = mi !== undefined ? numOr(mH.sea_surface_temperature[mi], null) : null;
+            var evalRes = scoreHourSample(waveM, periodS, windKmh, windDeg);
+            if (waveM < minWave) minWave = waveM;
+            if (waveM > maxWave) maxWave = waveM;
+            if (h >= Math.floor(sun.sunrise) && h <= Math.ceil(sun.sunset)) { avgSum += evalRes.score; avgCnt++; }
+            hours.push({
+              hour: h, waveM: Math.round(waveM * 100) / 100, periodS: periodS,
+              swellDeg: swellDeg, swellComp: degToCompass(swellDeg),
+              windKmh: windKmh, windDeg: windDeg, windComp: degToCompass(windDeg),
+              gustKmh: gustKmh, waterTempC: waterTempC,
+              tideM: tideHeightMeters(spot, d, h),
+              score: evalRes.score, quality: evalRes.quality
+            });
+          }
+          var avgDay = avgCnt ? avgSum / avgCnt : 0;
+          var goodCnt = hours.filter(function (it) {
+            return it.hour >= Math.floor(sun.sunrise) && it.hour <= Math.ceil(sun.sunset) && it.quality === 'bueno';
+          }).length;
+          days.push({
+            index: d, date: date,
+            dayName: d === 0 ? 'Hoy' : DAYS_ES[date.getDay()],
+            dateShort: date.getDate() + ' ' + MONTHS_ES[date.getMonth()],
+            dateNum: date.getDate(), sunrise: sun.sunrise, sunset: sun.sunset,
+            hours: hours, minWave: minWave === Infinity ? 0 : minWave,
+            maxWave: maxWave === -Infinity ? 0 : maxWave, avgScore: avgDay,
+            quality: (goodCnt >= 4 || avgDay >= 66) ? 'bueno' : (avgDay >= 46 ? 'regular' : 'flojo'),
+            bestWindow: computeBestWindow(hours, sun.sunrise, sun.sunset),
+            tideExtremes: findTideExtremes(spot, d)
+          });
+        }
+        return { source: 'open-meteo', spot: spot, days: days };
+      }
+
+      function applyRealData(marineList, weatherList, fetchedAt) {
+        var ok = 0;
+        SPOTS.forEach(function (spot, i) {
+          var fc = buildRealForecast(spot, marineList[i] || {}, weatherList[i] || {});
+          if (fc && fc.days[0].maxWave > 0) { FORECAST_BY_ID[spot.id] = fc; ok++; }
+        });
+        if (!ok) throw new Error('sin datos marinos');
+        DATA_SOURCE = { mode: 'real', label: 'Open-Meteo · actualizado ' + fetchedAt };
+        setSourceBanner('Datos reales · Open-Meteo',
+          'Ola, swell, viento y marea del modelo, 7 días. Calificación genérica: calibración local pendiente.');
+        renderList();
+        renderDetail();
+      }
+
+      function fetchJson(url) {
+        return fetch(url).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        });
+      }
+
+      function marineUrlFor(spots) {
+        return 'https://marine-api.open-meteo.com/v1/marine?latitude=' +
+          spots.map(function (x) { return x.queryLat; }).join(',') +
+          '&longitude=' + spots.map(function (x) { return x.queryLon; }).join(',') +
+          '&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,sea_level_height_msl,sea_surface_temperature' +
+          '&timezone=America%2FMexico_City&forecast_days=7';
+      }
+
+      function weatherUrlFor(spots) {
+        return 'https://api.open-meteo.com/v1/forecast?latitude=' +
+          spots.map(function (x) { return x.lat; }).join(',') +
+          '&longitude=' + spots.map(function (x) { return x.lon; }).join(',') +
+          '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=sunrise,sunset' +
+          '&wind_speed_unit=kmh&timezone=America%2FMexico_City&forecast_days=7';
+      }
+
+      function finishReal(marine, weather) {
+        var now = new Date();
+        var label = String(now.getHours()).padStart(2, '0') + ':' +
+          String(now.getMinutes()).padStart(2, '0');
+        saveJson(STORAGE_CACHE, { at: Date.now(), day: now.toDateString(), label: label, marine: marine, weather: weather });
+        applyRealData(marine, weather, label);
+      }
+
+      function loadRealData() {
+        var cached = loadJson(STORAGE_CACHE, null);
+        if (cached && cached.at && (Date.now() - cached.at) < 60 * 60 * 1000 &&
+            cached.day === new Date().toDateString()) {
+          try { applyRealData(cached.marine, cached.weather, cached.label); return; } catch (e) {}
+        }
+        Promise.all([fetchJson(marineUrlFor(SPOTS)), fetchJson(weatherUrlFor(SPOTS))])
+          .then(function (res) {
+            finishReal(Array.isArray(res[0]) ? res[0] : [res[0]],
+                       Array.isArray(res[1]) ? res[1] : [res[1]]);
+          })
+          .catch(function (batchErr) {
+            // Respaldo: un spot a la vez; los que respondan entran como reales.
+            var marine = [], weather = [], pending = SPOTS.length, lastErr = batchErr;
+            SPOTS.forEach(function (spot, i) {
+              Promise.all([fetchJson(marineUrlFor([spot])), fetchJson(weatherUrlFor([spot]))])
+                .then(function (res) { marine[i] = res[0]; weather[i] = res[1]; })
+                .catch(function (e) { lastErr = e; marine[i] = {}; weather[i] = {}; })
+                .then(function () {
+                  if (--pending > 0) return;
+                  try { finishReal(marine, weather); }
+                  catch (e2) {
+                    DATA_SOURCE = { mode: 'sample', label: 'datos de ejemplo (sin conexión con Open-Meteo)' };
+                    setSourceBanner('Datos de ejemplo',
+                      'No se pudo conectar con Open-Meteo (' + (lastErr && lastErr.message ? lastErr.message : 'sin detalle') +
+                      '). Esto NO es el pronóstico real de hoy.');
+                    renderList();
+                    renderDetail();
+                  }
+                });
+            });
+          });
+      }
+
+      // Inicialización
+      document.querySelectorAll('.unit-btn').forEach(function (b) {
+        b.setAttribute('aria-pressed', b.getAttribute('data-unit') === state.unit ? 'true' : 'false');
+      });
+      setMobileView('list');
+      renderList();
+      renderDetail();
+      loadRealData();
+    })();
+  </script>
+
+
+</body></html>

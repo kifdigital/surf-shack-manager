@@ -27,6 +27,13 @@ let currentProfile = null;
 let catalogItems = [];
 let editingNoteId = null;
 let notesCache = [];
+const NOTES_PAGE_SIZE = 50;
+let notesLimit = NOTES_PAGE_SIZE; // null = todas las notas
+let notesTotal = null;
+let evidenceLimit = NOTES_PAGE_SIZE; // null = todas las evidencias
+let evidenceTotal = null;
+let selectedPhotoFile = null; // foto tomada o elegida de galería/archivos
+let photoObjectUrl = null;
 
 const $ = (id) => document.getElementById(id);
 const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
@@ -351,7 +358,11 @@ function resetNoteForm() {
   addItem();
   $('editReasonBox').classList.add('hidden');
   $('changeReason').value = '';
-  const pi = $('photoInput'); if (pi) pi.value = '';
+  selectedPhotoFile = null;
+  for (const id of ['photoInput', 'photoGalleryInput']) { const input = $(id); if (input) input.value = ''; }
+  if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
+  photoObjectUrl = null;
+  $('photoPreview').removeAttribute('src');
   $('photoPreview').classList.add('hidden');
   $('removePhotoBtn').classList.add('hidden');
   $('captureTitle').textContent = 'Captura manual';
@@ -375,8 +386,7 @@ async function compressPhoto(file) {
   } catch { return file; }
 }
 async function uploadNotePhoto(note) {
-  const input = $('photoInput');
-  const file = input?.files?.[0];
+  const file = selectedPhotoFile || $('photoInput')?.files?.[0] || $('photoGalleryInput')?.files?.[0];
   if (!file) return null;
   const blob = await compressPhoto(file);
   const safe = String(note.note_number || 'nota').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -468,57 +478,147 @@ async function loadMonthSummary() {
   }
 }
 
-/* ---------------- Notas recientes ---------------- */
-async function loadNotes() {
-  if (!supabaseClient || !currentUser) return;
-  const list = $('notesList');
-  list.innerHTML = '<p class="muted">Cargando notas…</p>';
-  const { data: notes, error } = await supabaseClient
-    .from('notes')
-    .select('id, note_number, voucher_number, customer_name, sale_date, room_number, photo_path, status, total_amount, total_commission, cancellation_reason, created_at, updated_at')
-    .order('sale_date', { ascending: false })
-    .order('created_at', { ascending: false })
-    .limit(50);
-  if (error) {
-    list.innerHTML = `<div class="alert danger">No se pudieron cargar las notas: ${escapeHtml(friendlyError(error))}</div>`;
+/* ---------------- Notas, búsqueda y evidencias ---------------- */
+const NOTE_SELECT = 'id, note_number, voucher_number, customer_name, sale_date, room_number, photo_path, status, total_amount, total_commission, cancellation_reason, created_at, updated_at';
+let notesSearchActive = false;
+let lastNoteSearch = '';
+let notesViewToken = 0;
+let evidenceViewToken = 0;
+
+async function fetchNotesPage(limit, onlyWithPhoto = false) {
+  const chunkSize = 500;
+  const wanted = limit === null ? Infinity : limit;
+  let notes = [];
+  let total = null;
+  let from = 0;
+  while (notes.length < wanted) {
+    const size = Math.min(chunkSize, wanted - notes.length);
+    let query = supabaseClient.from('notes').select(NOTE_SELECT, { count: 'exact' });
+    if (onlyWithPhoto) query = query.not('photo_path', 'is', null);
+    const { data, error, count } = await query
+      .order('sale_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .range(from, from + size - 1);
+    if (error) throw error;
+    if (count !== null && count !== undefined) total = count;
+    notes.push(...(data || []));
+    if (!data || data.length < size) break;
+    from += size;
+    if (total !== null && notes.length >= total) break;
+  }
+  notes.sort((a, b) => compareNoteDateThenNumber(b, a));
+  return { notes, total: total === null ? notes.length : total };
+}
+
+async function fetchRowsByNoteIds(table, select, ids, orderColumn = null) {
+  const rows = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    let query = supabaseClient.from(table).select(select).in('note_id', ids.slice(i, i + 200));
+    if (orderColumn) query = query.order(orderColumn, { ascending: true });
+    const { data, error } = await query;
+    if (error) throw error;
+    rows.push(...(data || []));
+  }
+  return rows;
+}
+
+async function signedPhotoUrls(paths) {
+  const uniquePaths = [...new Set((paths || []).filter(Boolean))];
+  const urls = {};
+  for (let i = 0; i < uniquePaths.length; i += 100) {
+    const chunk = uniquePaths.slice(i, i + 100);
+    const { data, error } = await supabaseClient.storage.from('note-photos').createSignedUrls(chunk, 3600);
+    if (!error && Array.isArray(data)) {
+      data.forEach((entry, index) => {
+        if (entry?.signedUrl) urls[entry.path || chunk[index]] = entry.signedUrl;
+      });
+    }
+  }
+  return urls;
+}
+
+function setListControls({ countId, loadMoreId, showAllId, showRecentId, shown, total, limit, noun, loading = false }) {
+  const count = $(countId);
+  const loadMore = $(loadMoreId);
+  const showAll = $(showAllId);
+  const showRecent = $(showRecentId);
+  if (count) {
+    count.textContent = loading
+      ? 'Cargando…'
+      : (total === null ? '' : `Mostrando ${shown} de ${total} ${noun}.`);
+  }
+  const hasMore = total !== null && shown < total;
+  if (loadMore) { loadMore.classList.toggle('hidden', !hasMore); loadMore.disabled = loading; }
+  if (showAll) { showAll.classList.toggle('hidden', !hasMore); showAll.disabled = loading; }
+  if (showRecent) {
+    showRecent.classList.toggle('hidden', !(limit === null || (limit !== null && limit > NOTES_PAGE_SIZE)));
+    showRecent.disabled = loading;
+  }
+}
+
+function updateNotesControls(loading = false) {
+  if (notesSearchActive) {
+    const count = $('notesCount');
+    if (count) count.textContent = loading ? 'Buscando…' : `Resultado de la búsqueda «${lastNoteSearch}»: ${notesCache.length} nota(s) encontrada(s).`;
+    ['loadMoreNotesBtn', 'showAllNotesBtn'].forEach((id) => $(id)?.classList.add('hidden'));
+    const back = $('showRecentNotesBtn');
+    if (back) { back.textContent = 'Volver a notas recientes'; back.classList.remove('hidden'); back.disabled = loading; }
     return;
   }
-  notesCache = (notes || []).slice().sort((a, b) => compareNoteDateThenNumber(b, a));
-  if (!notesCache.length) {
-    list.innerHTML = '<p class="muted">Todavía no hay notas capturadas.</p>';
-    return;
-  }
-  const ids = notesCache.map((n) => n.id);
-  const [itemsRes, sharesRes, profilesRes] = await Promise.all([
-    supabaseClient.from('note_items')
-      .select('id, note_id, category, catalog_item_id, item_name, quantity, duration_value, duration_unit, unit_price, line_total, commission_rate, commission_amount, sort_order')
-      .in('note_id', ids).order('sort_order', { ascending: true }),
-    supabaseClient.from('note_commission_shares')
-      .select('note_id, profile_id, share_amount').in('note_id', ids),
-    supabaseClient.from('profiles').select('id, display_name, role, is_active')
+  const back = $('showRecentNotesBtn');
+  if (back) back.textContent = 'Volver a las 50 recientes';
+  setListControls({
+    countId: 'notesCount', loadMoreId: 'loadMoreNotesBtn', showAllId: 'showAllNotesBtn',
+    showRecentId: 'showRecentNotesBtn', shown: notesCache.length, total: notesTotal,
+    limit: notesLimit, noun: 'notas', loading
+  });
+}
+
+function updateEvidenceControls(shown, loading = false) {
+  setListControls({
+    countId: 'evidenceCount', loadMoreId: 'loadMoreEvidenceBtn', showAllId: 'showAllEvidenceBtn',
+    showRecentId: 'showRecentEvidenceBtn', shown, total: evidenceTotal,
+    limit: evidenceLimit, noun: 'evidencias', loading
+  });
+}
+
+async function renderNoteCards(notes, { showPhotoThumb = false } = {}) {
+  const ids = notes.map((n) => n.id);
+  const [items, shares, profilesRes, photoUrls] = await Promise.all([
+    fetchRowsByNoteIds('note_items',
+      'id, note_id, category, catalog_item_id, item_name, quantity, duration_value, duration_unit, unit_price, line_total, commission_rate, commission_amount, sort_order',
+      ids, 'sort_order'),
+    fetchRowsByNoteIds('note_commission_shares', 'note_id, profile_id, share_amount', ids),
+    supabaseClient.from('profiles').select('id, display_name, role, is_active'),
+    showPhotoThumb ? signedPhotoUrls(notes.map((n) => n.photo_path)) : Promise.resolve({})
   ]);
-  const itemsByNote = groupBy(itemsRes.data || [], 'note_id');
-  const sharesByNote = groupBy(sharesRes.data || [], 'note_id');
+  if (profilesRes.error) throw profilesRes.error;
+  const itemsByNote = groupBy(items, 'note_id');
+  const sharesByNote = groupBy(shares, 'note_id');
   const profileNames = Object.fromEntries((profilesRes.data || []).map((p) => [p.id, p.display_name]));
 
-  list.innerHTML = notesCache.map((note) => {
-    const items = itemsByNote[note.id] || [];
-    const shares = sharesByNote[note.id] || [];
+  const html = notes.map((note) => {
+    const noteItems = itemsByNote[note.id] || [];
+    const noteShares = sharesByNote[note.id] || [];
     const cancelled = note.status === 'cancelled';
+    const photoUrl = note.photo_path ? photoUrls[note.photo_path] : null;
     return `
     <article class="note-card ${cancelled ? 'cancelled' : ''}">
       <div class="note-head">
         <div>
           <strong>Nota ${escapeHtml(note.note_number)}</strong>
-          <span class="badge ${cancelled ? 'cancelled' : ''}">${cancelled ? 'Cancelada' : 'Activa'}</span>${items.some((i) => i.category === 'non_commissionable') ? ' <span class="badge">NC</span>' : ''}<br>
+          <span class="badge ${cancelled ? 'cancelled' : ''}">${cancelled ? 'Cancelada' : 'Activa'}</span>${noteItems.some((i) => i.category === 'non_commissionable') ? ' <span class="badge">NC</span>' : ''}<br>
           <span class="muted">${escapeHtml(note.sale_date)}${note.voucher_number ? ` · Folio hotel ${escapeHtml(note.voucher_number)}` : ''}${note.room_number ? ` · Room ${escapeHtml(note.room_number)}` : ''}${note.customer_name ? ` · ${escapeHtml(note.customer_name)}` : ''}</span>
         </div>
         <div><strong>${money.format(Number(note.total_amount || 0))}</strong><br>
         <span class="muted">Comisión ${money.format(Number(note.total_commission || 0))}</span></div>
       </div>
-      ${items.length ? `<ul>${items.map((i) => `<li>${escapeHtml(i.quantity)} × ${escapeHtml(i.item_name)} — ${money.format(Number(i.line_total || 0))} <span class="muted">(${CATEGORY_LABELS[i.category] || i.category}; comisión ${money.format(Number(i.commission_amount || 0))})</span></li>`).join('')}</ul>` : ''}
-      ${shares.length ? `<p class="small"><strong>Reparto:</strong> ${shares.map((s) => `${escapeHtml(profileNames[s.profile_id] || 'Perfil')}: ${money.format(Number(s.share_amount || 0))}`).join(' · ')}</p>` : ''}
+      ${noteItems.length ? `<ul>${noteItems.map((i) => `<li>${escapeHtml(i.quantity)} × ${escapeHtml(i.item_name)} — ${money.format(Number(i.line_total || 0))} <span class="muted">(${CATEGORY_LABELS[i.category] || i.category}; comisión ${money.format(Number(i.commission_amount || 0))})</span></li>`).join('')}</ul>` : ''}
+      ${noteShares.length ? `<p class="small"><strong>Reparto:</strong> ${noteShares.map((s) => `${escapeHtml(profileNames[s.profile_id] || 'Perfil')}: ${money.format(Number(s.share_amount || 0))}`).join(' · ')}</p>` : ''}
       ${cancelled && note.cancellation_reason ? `<p class="small"><strong>Motivo de cancelación:</strong> ${escapeHtml(note.cancellation_reason)}</p>` : ''}
+      ${showPhotoThumb && photoUrl ? `<img class="note-photo" src="${escapeHtml(photoUrl)}" alt="Foto de evidencia de la nota ${escapeHtml(note.note_number)}" loading="lazy">` : ''}
+      ${showPhotoThumb && note.photo_path && !photoUrl ? '<p class="muted">La foto de evidencia está guardada; ábrela con el botón de abajo.</p>' : ''}
+      ${showPhotoThumb && !note.photo_path ? '<p class="muted">Esta nota no tiene foto de evidencia guardada.</p>' : ''}
       ${note.photo_path ? `<div class="note-actions"><button type="button" class="secondary" data-view-photo="${escapeHtml(note.photo_path)}">📷 Ver foto de evidencia</button></div>` : ''}
       ${!cancelled ? `<div class="note-actions">
         <button type="button" class="secondary" data-edit-note="${note.id}">Corregir</button>
@@ -526,10 +626,151 @@ async function loadNotes() {
       </div>` : ''}
     </article>`;
   }).join('');
+  return { html, itemsByNote };
+}
 
-  list.querySelectorAll('[data-edit-note]').forEach((btn) => btn.addEventListener('click', () => startEdit(btn.dataset.editNote, itemsByNote)));
-  list.querySelectorAll('[data-view-photo]').forEach((btn) => btn.addEventListener('click', () => viewNotePhoto(btn.dataset.viewPhoto)));
-  list.querySelectorAll('[data-cancel-note]').forEach((btn) => btn.addEventListener('click', () => cancelNote(btn.dataset.cancelNote)));
+function attachNoteCardListeners(container, itemsByNote) {
+  container.querySelectorAll('[data-edit-note]').forEach((btn) => btn.addEventListener('click', () => startEdit(btn.dataset.editNote, itemsByNote)));
+  container.querySelectorAll('[data-view-photo]').forEach((btn) => btn.addEventListener('click', () => viewNotePhoto(btn.dataset.viewPhoto)));
+  container.querySelectorAll('[data-cancel-note]').forEach((btn) => btn.addEventListener('click', () => cancelNote(btn.dataset.cancelNote)));
+}
+
+async function loadNotes() {
+  if (!supabaseClient || !currentUser) return;
+  const token = ++notesViewToken;
+  notesSearchActive = false;
+  lastNoteSearch = '';
+  const list = $('notesList');
+  if (!notesCache.length) list.innerHTML = '<p class="muted">Cargando notas…</p>';
+  updateNotesControls(true);
+  try {
+    const { notes, total } = await fetchNotesPage(notesLimit, false);
+    if (token !== notesViewToken) return;
+    notesCache = notes;
+    notesTotal = total;
+    if (!notesCache.length) {
+      list.innerHTML = '<p class="muted">Todavía no hay notas capturadas.</p>';
+      updateNotesControls();
+      return;
+    }
+    const { html, itemsByNote } = await renderNoteCards(notesCache);
+    if (token !== notesViewToken) return;
+    list.innerHTML = html;
+    attachNoteCardListeners(list, itemsByNote);
+    updateNotesControls();
+  } catch (error) {
+    if (token !== notesViewToken) return;
+    if (!notesCache.length) {
+      list.innerHTML = `<div class="alert danger">No se pudieron cargar las notas: ${escapeHtml(friendlyError(error))}</div>`;
+    } else {
+      showMessage(`No se pudieron cargar más notas: ${friendlyError(error)}`, 'error');
+    }
+    updateNotesControls();
+  }
+}
+
+function noteNumberCandidates(raw) {
+  const value = String(raw || '').trim();
+  const candidates = new Set([value, value.toUpperCase(), value.toLowerCase()]);
+  if (/^\d+$/.test(value)) {
+    const stripped = value.replace(/^0+(?=\d)/, '');
+    candidates.add(stripped);
+    candidates.add(stripped.padStart(4, '0'));
+    candidates.add(value.padStart(4, '0'));
+  }
+  return [...candidates].filter(Boolean);
+}
+
+async function searchNoteByNumber(raw) {
+  if (!supabaseClient || !currentUser) return;
+  const value = String(raw || '').trim();
+  if (!value) { showMessage('Escribe el número de la nota que quieres buscar.', 'error'); return; }
+  const token = ++notesViewToken;
+  notesSearchActive = true;
+  lastNoteSearch = value;
+  const list = $('notesList');
+  list.innerHTML = `<p class="muted">Buscando la nota ${escapeHtml(value)}…</p>`;
+  updateNotesControls(true);
+  try {
+    const { data, error } = await supabaseClient.from('notes').select(NOTE_SELECT)
+      .in('note_number', noteNumberCandidates(value))
+      .order('sale_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(100);
+    if (error) throw error;
+    if (token !== notesViewToken) return;
+    notesCache = (data || []).slice().sort((a, b) => compareNoteDateThenNumber(b, a));
+    if (!notesCache.length) {
+      list.innerHTML = `<div class="alert danger">No se encontró ninguna nota con el número «${escapeHtml(value)}». Revisa el número; también puedes escribirlo sin ceros, por ejemplo 96 en vez de 0096.</div>`;
+      updateNotesControls();
+      list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    const { html, itemsByNote } = await renderNoteCards(notesCache, { showPhotoThumb: true });
+    if (token !== notesViewToken) return;
+    list.innerHTML = html;
+    attachNoteCardListeners(list, itemsByNote);
+    updateNotesControls();
+    list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (error) {
+    if (token !== notesViewToken) return;
+    notesCache = [];
+    list.innerHTML = `<div class="alert danger">No se pudo buscar la nota: ${escapeHtml(friendlyError(error))}</div>`;
+    updateNotesControls();
+  }
+}
+
+async function loadEvidences() {
+  if (!supabaseClient || !currentUser) return;
+  const token = ++evidenceViewToken;
+  const list = $('evidenceList');
+  if (!list) return;
+  if (!list.children.length) list.innerHTML = '<p class="muted">Cargando evidencias…</p>';
+  updateEvidenceControls(list.querySelectorAll('.evidence-card').length, true);
+  try {
+    const { notes, total } = await fetchNotesPage(evidenceLimit, true);
+    if (token !== evidenceViewToken) return;
+    evidenceTotal = total;
+    if (!notes.length) {
+      list.innerHTML = '<p class="muted">Todavía no hay notas con foto de evidencia.</p>';
+      updateEvidenceControls(0);
+      return;
+    }
+    const photoUrls = await signedPhotoUrls(notes.map((n) => n.photo_path));
+    if (token !== evidenceViewToken) return;
+    list.innerHTML = `<div class="evidence-grid">${notes.map((note) => {
+      const photoUrl = photoUrls[note.photo_path];
+      const cancelled = note.status === 'cancelled';
+      return `
+      <article class="evidence-card ${cancelled ? 'cancelled' : ''}">
+        ${photoUrl
+          ? `<img class="evidence-photo" src="${escapeHtml(photoUrl)}" alt="Foto de evidencia de la nota ${escapeHtml(note.note_number)}" loading="lazy" data-view-photo="${escapeHtml(note.photo_path)}">`
+          : '<div class="evidence-photo evidence-missing">Foto guardada<br>Ábrela con el botón</div>'}
+        <div class="evidence-info">
+          <strong>Nota ${escapeHtml(note.note_number)}</strong>
+          <span class="badge ${cancelled ? 'cancelled' : ''}">${cancelled ? 'Cancelada' : 'Activa'}</span><br>
+          <span class="muted">${escapeHtml(note.sale_date)}${note.voucher_number ? ` · Folio ${escapeHtml(note.voucher_number)}` : ''}${note.room_number ? ` · Room ${escapeHtml(note.room_number)}` : ''}</span><br>
+          <strong>${money.format(Number(note.total_amount || 0))}</strong>
+          <div class="note-actions">
+            <button type="button" class="secondary" data-view-photo="${escapeHtml(note.photo_path)}">📷 Abrir foto</button>
+            <button type="button" class="secondary" data-open-note="${escapeHtml(note.note_number)}">Ver nota completa</button>
+          </div>
+        </div>
+      </article>`;
+    }).join('')}</div>`;
+    list.querySelectorAll('[data-view-photo]').forEach((el) => el.addEventListener('click', () => viewNotePhoto(el.dataset.viewPhoto)));
+    list.querySelectorAll('[data-open-note]').forEach((btn) => btn.addEventListener('click', () => {
+      const input = $('noteSearchInput');
+      if (input) input.value = btn.dataset.openNote;
+      switchTab('notes');
+      searchNoteByNumber(btn.dataset.openNote);
+    }));
+    updateEvidenceControls(notes.length);
+  } catch (error) {
+    if (token !== evidenceViewToken) return;
+    list.innerHTML = `<div class="alert danger">No se pudieron cargar las evidencias: ${escapeHtml(friendlyError(error))}</div>`;
+    updateEvidenceControls(0);
+  }
 }
 function groupBy(rows, key) {
   return rows.reduce((acc, row) => { (acc[row[key]] ||= []).push(row); return acc; }, {});
@@ -548,7 +789,11 @@ function startEdit(noteId, itemsByNote) {
   if (items.length) items.forEach((i) => addItem(i)); else addItem();
   $('editReasonBox').classList.remove('hidden');
   $('changeReason').value = '';
-  const pi = $('photoInput'); if (pi) pi.value = '';
+  selectedPhotoFile = null;
+  for (const id of ['photoInput', 'photoGalleryInput']) { const input = $(id); if (input) input.value = ''; }
+  if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
+  photoObjectUrl = null;
+  $('photoPreview').removeAttribute('src');
   $('photoPreview').classList.add('hidden');
   $('removePhotoBtn').classList.add('hidden');
   $('captureTitle').textContent = `Corregir nota ${note.note_number}`;
@@ -570,7 +815,7 @@ async function cancelNote(noteId) {
     if (error) throw error;
     showMessage(`Nota ${data.note_number} cancelada.${data.requires_new_closure_version ? ' Ojo: ese mes ya tenía cierre; habrá que generar una versión nueva.' : ''}`, 'success');
     if (editingNoteId === noteId) resetNoteForm();
-    await loadNotes();
+    if (notesSearchActive && lastNoteSearch) await searchNoteByNumber(lastNoteSearch); else await loadNotes();
     loadMonthSummary();
   } catch (error) {
     showMessage(`No se pudo cancelar: ${friendlyError(error)}`, 'error');
@@ -947,117 +1192,17 @@ function renderClosure(data) {
 
 
 /* ---------------- Forecast de olas: Punta Burros ---------------- */
-const BURROS = { lat: 20.7508, lon: -105.4539 };
-function compass(deg) {
-  if (deg == null || !Number.isFinite(Number(deg))) return '—';
-  const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'];
-  return dirs[Math.round(Number(deg) / 22.5) % 16];
-}
-async function loadForecast() {
-  const box = $('forecastBox');
-  if (!box) return;
-  box.innerHTML = '<p class="muted">Cargando pronóstico de Punta Burros…</p>';
-  try {
-    const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${BURROS.lat}&longitude=${BURROS.lon}&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_level_height_msl,sea_surface_temperature&timezone=America%2FMexico_City&forecast_days=5`;
-    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${BURROS.lat}&longitude=${BURROS.lon}&hourly=wind_speed_10m,wind_direction_10m,precipitation_probability&timezone=America%2FMexico_City&forecast_days=5`;
-    const [marineRes, weatherRes] = await Promise.allSettled([fetch(marineUrl), fetch(weatherUrl)]);
-    if (marineRes.status !== 'fulfilled' || !marineRes.value.ok) throw new Error('marine');
-    const marine = await marineRes.value.json();
-    let weather = null;
-    if (weatherRes.status === 'fulfilled' && weatherRes.value.ok) weather = await weatherRes.value.json();
-    const h = marine.hourly || {};
-    const times = h.time || [];
-    const days = {};
-    times.forEach((t, i) => {
-      const day = t.slice(0, 10), hour = Number(t.slice(11, 13));
-      if (hour < 6 || hour > 19) return;
-      (days[day] ||= []).push(i);
-    });
-    const dayNames = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
-    const today = todayLocalISO();
-    const avg = (arr) => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null;
-    const pick = (series, idxs) => idxs.map((i)=>series?.[i]).filter((v)=>v!=null && Number.isFinite(Number(v))).map(Number);
-    const rating = (waveM, periodS, windKmh) => {
-      let score = 0;
-      if (waveM >= 0.9) score += 2; else if (waveM >= 0.5) score += 1;
-      if (periodS >= 12) score += 2; else if (periodS >= 9) score += 1;
-      if (windKmh != null && windKmh > 25) score -= 1;
-      return score >= 4 ? ['Épico','#0a7d4f'] : score >= 3 ? ['Bueno','#1a9e6b'] : score >= 2 ? ['Regular','#d9a400'] : ['Flojo','#c0392b'];
-    };
-
-    const tideChart = (idxs) => {
-      const pts = idxs.map((i) => ({ hour: Number(times[i].slice(11,13)), v: Number(h.sea_level_height_msl?.[i]) }))
-        .filter((x) => Number.isFinite(x.v));
-      if (pts.length < 3) return '';
-      const min = Math.min(...pts.map(x=>x.v)), max = Math.max(...pts.map(x=>x.v));
-      const range = (max - min) || 1;
-      const W = 320, H = 74, pad = 8;
-      const xy = pts.map((x, k) => [pad + k * (W - pad*2) / (pts.length - 1), H - 18 - ((x.v - min) / range) * (H - 34)]);
-      const line = xy.map((c) => c.join(',')).join(' ');
-      const area = `${pad},${H-14} ${line} ${W-pad},${H-14}`;
-      const hi = pts.reduce((a,b)=> b.v > a.v ? b : a);
-      const lo = pts.reduce((a,b)=> b.v < a.v ? b : a);
-      const fmtH = (hh) => `${hh}:00`;
-      return `<div class="fc-tide"><div class="fc-tide-head"><span>🌙 Marea</span><span>Alta ${hi.v.toFixed(1)} m · ${fmtH(hi.hour)}</span><span>Baja ${lo.v.toFixed(1)} m · ${fmtH(lo.hour)}</span></div>
-      <svg viewBox="0 0 ${W} ${H}" class="fc-tide-svg" role="img" aria-label="Gráfica de marea del día">
-        <polygon points="${area}" fill="rgba(20,140,180,.18)"></polygon>
-        <polyline points="${line}" fill="none" stroke="#148cb4" stroke-width="2.5" stroke-linejoin="round"></polyline>
-        ${xy.map((c,k)=> (pts[k]===hi||pts[k]===lo) ? `<circle cx="${c[0]}" cy="${c[1]}" r="3.5" fill="#148cb4"></circle>` : '').join('')}
-        <text x="${pad}" y="${H-2}" font-size="9" fill="#667">6:00</text>
-        <text x="${W/2-12}" y="${H-2}" font-size="9" fill="#667">12:00</text>
-        <text x="${W-pad-24}" y="${H-2}" font-size="9" fill="#667">19:00</text>
-      </svg></div>`;
-    };
-    box.innerHTML = Object.keys(days).sort().slice(0,5).map((day) => {
-      const idxs = days[day];
-      const swell = pick(h.swell_wave_height, idxs);
-      const wave = pick(h.wave_height, idxs);
-      const period = pick(h.swell_wave_period, idxs);
-      const swellDir = pick(h.swell_wave_direction, idxs);
-      const tide = pick(h.sea_level_height_msl, idxs);
-      const temp = pick(h.sea_surface_temperature, idxs);
-      const wind = weather ? pick(weather.hourly?.wind_speed_10m, idxs) : [];
-      const windDir = weather ? pick(weather.hourly?.wind_direction_10m, idxs) : [];
-      const rain = weather ? pick(weather.hourly?.precipitation_probability, idxs) : [];
-      const d = new Date(day + 'T12:00:00');
-      const label = day === today ? 'Hoy' : dayNames[d.getDay()];
-      const ft = (m) => m == null ? '—' : `${m.toFixed(1)} m (${(m*3.281).toFixed(1)} ft)`;
-      const maxWave = wave.length ? Math.max(...wave) : null;
-      const [rateLabel, rateColor] = rating(maxWave || 0, avg(period) || 0, wind.length ? avg(wind) : null);
-      const bars = idxs.map((i) => {
-        const w = Number(h.wave_height?.[i] || 0);
-        const hh = Math.max(8, Math.min(64, w * 42));
-        const hour = times[i].slice(11,13);
-        const [, c] = rating(w, Number(h.swell_wave_period?.[i] || 0), weather ? Number(weather.hourly?.wind_speed_10m?.[i]) : null);
-        return `<div class="fc-bar-wrap" title="${hour}:00 · ${w.toFixed(1)} m"><div class="fc-bar" style="height:${hh}px;background:${c}"></div><span>${hour}</span></div>`;
-      }).join('');
-      return `<div class="forecast-day">
-        <div class="fc-head"><h3>${label} ${day.slice(8,10)}/${day.slice(5,7)}</h3>
-        <span class="fc-badge" style="background:${rateColor}">${rateLabel}</span></div>
-        <div class="fc-big">🌊 ${ft(maxWave)}</div>
-        <div class="fc-bars">${bars}</div>
-        ${tideChart(idxs)}
-        <div class="forecast-grid">
-          <span>Swell: <strong>${ft(swell.length?Math.max(...swell):null)}</strong> ${compass(avg(swellDir))}</span>
-          <span>Periodo: <strong>${period.length?avg(period).toFixed(0)+' s':'—'}</strong></span>
-          <span>Viento: <strong>${wind.length?avg(wind).toFixed(0)+' km/h '+compass(avg(windDir)):'sin datos'}</strong></span>
-          <span>Marea: <strong>${tide.length?Math.min(...tide).toFixed(1)+' a '+Math.max(...tide).toFixed(1)+' m':'—'}</strong></span>
-          <span>Lluvia: <strong>${rain.length?Math.max(...rain).toFixed(0)+'%':'—'}</strong></span>
-          <span>Agua: <strong>${temp.length?avg(temp).toFixed(0)+'°C':'—'}</strong></span>
-        </div></div>`;
-    }).join('') + '<p class="muted small">Barras por hora, de 6:00 a 19:00; el color es la calidad estimada. Fuente: Open-Meteo Marine/Weather.</p>';
-  } catch (e) {
-    box.innerHTML = '<p class="muted">No se pudo cargar el pronóstico. Revisa tu internet y toca Actualizar.</p>';
-  }
-}
+/* Forecast: presentación nueva integrada en la pestaña (forecast.html?embed=1),
+   se carga al abrir la pestaña en switchTab. La vista vieja de Punta Burros se reemplazó el 28-dic-2026. */
 
 /* ---------------- Navegación ---------------- */
 function switchTab(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${name}`));
   loadMonthSummary();
-  if (name === 'forecast') loadForecast();
-  if (name === 'notes') loadNotes().catch((e) => showMessage(friendlyError(e), 'error'));
+  if (name === 'forecast') { const frame = $('forecastFrame'); if (frame && !frame.getAttribute('src')) frame.src = frame.dataset.src; }
+  if (name === 'notes' && !notesSearchActive) loadNotes().catch((e) => showMessage(friendlyError(e), 'error'));
+  if (name === 'evidences') loadEvidences().catch((e) => showMessage(friendlyError(e), 'error'));
 }
 
 /* ---------------- Eventos ---------------- */
@@ -1153,15 +1298,22 @@ $('noteForm').addEventListener('submit', async (e) => {
       showMessage(`Nota ${data.note_number} guardada. Total oficial ${money.format(Number(data.total_amount))}; comisión oficial ${money.format(Number(data.total_commission))}.${data.requires_new_closure_version ? ' Ese mes ya tenía cierre: genera una versión nueva.' : ''}`, 'success');
     }
     resetNoteForm();
-    await loadNotes();
+    if (notesSearchActive && lastNoteSearch) await searchNoteByNumber(lastNoteSearch); else await loadNotes();
     loadMonthSummary();
   } catch (error) {
     showMessage(`No se guardó: ${friendlyError(error)}`, 'error');
   } finally { btn.disabled = false; }
 });
 
-$('refreshNotesBtn').addEventListener('click', () => loadNotes());
-$('refreshForecastBtn')?.addEventListener('click', () => loadForecast());
+$('refreshNotesBtn').addEventListener('click', () => { const input = $('noteSearchInput'); if (input) input.value = ''; loadNotes(); });
+$('noteSearchForm')?.addEventListener('submit', (e) => { e.preventDefault(); searchNoteByNumber($('noteSearchInput')?.value || ''); });
+$('loadMoreNotesBtn')?.addEventListener('click', () => { notesLimit = (notesLimit === null ? notesCache.length : notesLimit) + NOTES_PAGE_SIZE; loadNotes(); });
+$('showAllNotesBtn')?.addEventListener('click', () => { notesLimit = null; loadNotes(); });
+$('showRecentNotesBtn')?.addEventListener('click', () => { notesLimit = NOTES_PAGE_SIZE; const input = $('noteSearchInput'); if (input) input.value = ''; loadNotes(); });
+$('refreshEvidenceBtn')?.addEventListener('click', () => loadEvidences());
+$('loadMoreEvidenceBtn')?.addEventListener('click', () => { evidenceLimit = (evidenceLimit === null ? (evidenceTotal || 0) : evidenceLimit) + NOTES_PAGE_SIZE; loadEvidences(); });
+$('showAllEvidenceBtn')?.addEventListener('click', () => { evidenceLimit = null; loadEvidences(); });
+$('showRecentEvidenceBtn')?.addEventListener('click', () => { evidenceLimit = NOTES_PAGE_SIZE; loadEvidences(); });
 
 $('closureForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1204,12 +1356,19 @@ $('passwordForm').addEventListener('submit', async (e) => {
   } finally { btn.disabled = false; }
 });
 
-/* Foto: solo vista previa local en esta entrega (sin Storage ni OCR). */
-let photoObjectUrl = null;
-$('photoInput').addEventListener('change', (e) => {
-  const file = e.target.files?.[0];
+/* Foto de evidencia: cámara o foto guardada en galería/archivos. Sin OCR. */
+function handlePhotoSelection(e) {
+  const file = e.target.files?.[0] || null;
+  selectedPhotoFile = file;
+  // Solo una foto queda seleccionada: se limpia el otro botón.
+  for (const id of ['photoInput', 'photoGalleryInput']) {
+    const input = $(id);
+    if (input && input !== e.target) input.value = '';
+  }
   if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
+  photoObjectUrl = null;
   if (!file) {
+    $('photoPreview').removeAttribute('src');
     $('photoPreview').classList.add('hidden');
     $('removePhotoBtn').classList.add('hidden');
     return;
@@ -1218,10 +1377,14 @@ $('photoInput').addEventListener('change', (e) => {
   $('photoPreview').src = photoObjectUrl;
   $('photoPreview').classList.remove('hidden');
   $('removePhotoBtn').classList.remove('hidden');
-  showMessage('Foto cargada solo como vista previa en este dispositivo. Todavía no se sube ni se lee con OCR; captura los datos manualmente.', 'info');
-});
+  showMessage('Foto lista como evidencia: al guardar la nota se subirá privada y ligada a esta nota. Captura los datos manualmente; todavía no se lee con OCR.', 'info');
+}
+$('photoInput').addEventListener('change', handlePhotoSelection);
+$('photoGalleryInput').addEventListener('change', handlePhotoSelection);
 $('removePhotoBtn').addEventListener('click', () => {
+  selectedPhotoFile = null;
   $('photoInput').value = '';
+  $('photoGalleryInput').value = '';
   if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
   photoObjectUrl = null;
   $('photoPreview').removeAttribute('src');

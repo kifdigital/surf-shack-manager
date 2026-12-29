@@ -81,3 +81,35 @@ hr{border:0;border-top:1px solid var(--border);margin:22px 0}
 .fc-tide{margin:6px 0 10px}
 .fc-tide-head{display:flex;justify-content:space-between;gap:8px;font-size:.85rem;flex-wrap:wrap}
 .fc-tide-svg{width:100%;height:auto;display:block}
+
+/* Búsqueda de nota, controles de lista y evidencias (28-dic-2026) */
+.note-search{display:flex;gap:9px;flex-wrap:wrap;margin:14px 0 6px}
+.note-search input{flex:1 1 180px;margin-top:0}
+.notes-controls{margin-top:16px;border-top:1px solid var(--border);padding-top:6px}
+.note-photo{display:block;max-width:100%;max-height:520px;margin:14px auto;border-radius:12px}
+.evidence-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:14px 0}
+.evidence-card{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:#fff}
+.evidence-card.cancelled{opacity:.72;background:#f7f7f7}
+.evidence-photo{display:block;width:100%;height:220px;object-fit:cover;cursor:pointer;background:#eef6f8}
+.evidence-missing{display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);cursor:default;padding:16px}
+.evidence-info{padding:12px 14px}
+@media(max-width:680px){
+  .note-search button{flex:1}
+  .evidence-grid{grid-template-columns:1fr}
+  .evidence-photo{height:260px}
+}
+.forecast-link{display:inline-block;background:var(--brand);color:#fff;font-weight:750;text-decoration:none;border-radius:10px;padding:12px 16px;min-height:46px}
+.forecast-link:hover{background:var(--brand-dark)}
+.forecast-panel{padding:12px}
+.forecast-frame{width:100%;height:calc(100dvh - 240px);min-height:560px;border:1px solid var(--border);border-radius:14px;background:#fff}
+.secondary-link{background:#e4f0f3;color:var(--ink);font-weight:750;text-decoration:none;border-radius:10px;padding:10px 14px}
+@media(max-width:680px){.forecast-frame{height:calc(100dvh - 260px);min-height:520px}}
+
+/* Tomar foto o elegir una guardada (29-dic-2026) */
+.photo-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.photo-actions .file-label{position:relative;flex:1 1 190px;margin:0;background:var(--brand);color:#fff;border-radius:10px;padding:13px 16px;text-align:center;font-weight:750;min-height:46px}
+.photo-actions .file-label:hover{background:var(--brand-dark)}
+.photo-actions .file-label.secondary-file{background:#e4f0f3;color:var(--ink)}
+.photo-actions .file-label.secondary-file:hover{background:#d3e6eb}
+.photo-actions .file-label:focus-within{outline:3px solid rgba(8,127,140,.35);outline-offset:2px}
+.photo-actions input[type="file"]{position:absolute;width:1px;height:1px;margin:0;padding:0;opacity:0;overflow:hidden}

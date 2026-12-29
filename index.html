@@ -76,6 +76,7 @@
     <nav class="tabs" aria-label="Secciones">
       <button type="button" data-tab="capture" class="tab active">Capturar nota</button>
       <button type="button" data-tab="notes" class="tab">Notas recientes</button>
+      <button type="button" data-tab="evidences" class="tab">📷 Evidencias</button>
       <button type="button" data-tab="closure" class="tab admin-only hidden">Cierre mensual</button>
       <button type="button" data-tab="forecast" class="tab">Forecast de olas</button>
       <button type="button" data-tab="account" class="tab">Mi cuenta</button>
@@ -90,9 +91,14 @@
       <div class="photo-box">
         <h3>📷 Foto de la nota — evidencia</h3>
         <p>Toma o elige la foto de la nota en papel: al guardar, se sube como <strong>evidencia privada</strong> ligada a esta nota y la podrás abrir desde Notas recientes. Todavía no se lee con OCR.</p>
-        <label class="file-label">Tomar o elegir foto
-          <input id="photoInput" type="file" accept="image/*" capture="environment">
-        </label>
+        <div class="photo-actions">
+          <label class="file-label">📷 Tomar foto
+            <input id="photoInput" type="file" accept="image/*" capture="environment">
+          </label>
+          <label class="file-label secondary-file">🖼️ Elegir foto guardada
+            <input id="photoGalleryInput" type="file" accept="image/*">
+          </label>
+        </div>
         <img id="photoPreview" class="photo-preview hidden" alt="Vista previa de la nota en papel">
         <button id="removePhotoBtn" type="button" class="secondary hidden">Quitar foto de la vista previa</button>
       </div>
@@ -148,18 +154,49 @@
         <h2>Notas recientes</h2>
         <button id="refreshNotesBtn" type="button" class="secondary">Actualizar</button>
       </div>
-      <p class="muted">Se muestran las 50 notas más recientes por fecha de venta y creación. Las canceladas se conservan en el historial y no cuentan en el cierre.</p>
+      <form id="noteSearchForm" class="note-search">
+        <input id="noteSearchInput" type="search" placeholder="Número de nota, ej. 0096" aria-label="Número de nota" autocomplete="off">
+        <button type="submit">🔎 Buscar nota</button>
+      </form>
+      <p class="muted small">La búsqueda te lleva directo a la nota, con conceptos, reparto y foto de evidencia. Puedes escribir el número con o sin ceros: 96 o 0096.</p>
+      <p class="muted">Al entrar se muestran las 50 notas más recientes. Abajo de la lista puedes cargar 50 más o ver todas las notas. Las canceladas se conservan en el historial y no cuentan en el cierre.</p>
       <div id="notesList"></div>
+      <div class="notes-controls">
+        <p id="notesCount" class="muted" aria-live="polite"></p>
+        <div class="note-actions">
+          <button id="loadMoreNotesBtn" type="button" class="secondary hidden">Cargar 50 más</button>
+          <button id="showAllNotesBtn" type="button" class="secondary hidden">Ver todas las notas</button>
+          <button id="showRecentNotesBtn" type="button" class="secondary hidden">Volver a las 50 recientes</button>
+        </div>
+      </div>
     </section>
 
-    <!-- Forecast -->
-    <section id="tab-forecast" class="card tab-panel hidden">
+    <!-- Evidencias -->
+    <section id="tab-evidences" class="card tab-panel hidden">
       <div class="section-head">
-        <h2>Forecast de olas — Punta Burros</h2>
-        <button id="refreshForecastBtn" type="button" class="secondary">Actualizar</button>
+        <h2>📷 Evidencias — fotos de notas</h2>
+        <button id="refreshEvidenceBtn" type="button" class="secondary">Actualizar</button>
       </div>
-      <p class="muted">Pronóstico de modelo (Open-Meteo) para Punta Burros, Nayarit: hoy y los próximos 4 días. Es una referencia, no sustituye ver el mar.</p>
-      <div id="forecastBox"><p class="muted">Toca Actualizar para cargar el pronóstico.</p></div>
+      <p class="muted">Solo las notas que tienen foto de evidencia, de la más reciente a la más antigua. Toca la foto para abrirla grande, o «Ver nota completa» para ir a la nota con todo. Al entrar se muestran 50; abajo puedes cargar más o ver todas.</p>
+      <div id="evidenceList"></div>
+      <div class="notes-controls">
+        <p id="evidenceCount" class="muted" aria-live="polite"></p>
+        <div class="note-actions">
+          <button id="loadMoreEvidenceBtn" type="button" class="secondary hidden">Cargar 50 más</button>
+          <button id="showAllEvidenceBtn" type="button" class="secondary hidden">Ver todas las evidencias</button>
+          <button id="showRecentEvidenceBtn" type="button" class="secondary hidden">Volver a las 50 recientes</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Forecast integrado: presentación nueva de la otra aplicación, sin salir del Manager -->
+    <section id="tab-forecast" class="card tab-panel forecast-panel hidden">
+      <div class="section-head">
+        <h2>Forecast Bahía de Banderas</h2>
+        <a class="secondary-link" href="forecast.html" target="_blank" rel="noopener">Pantalla completa</a>
+      </div>
+      <p class="muted small">El modelo nuevo, integrado en esta pestaña: lo ves aquí mismo, sin salir del Surf Shack Manager. Es una referencia de Open-Meteo, no sustituye ver el mar.</p>
+      <iframe id="forecastFrame" class="forecast-frame" data-src="forecast.html?embed=1" title="Forecast Bahía de Banderas — 9 spots" loading="lazy"></iframe>
     </section>
 
     <!-- Cierre -->
