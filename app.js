@@ -301,7 +301,9 @@ function readItems({ validate = false } = {}) {
       }
     }
     const lineTotal = round2((Number.isFinite(quantity) ? quantity : 0) * (Number.isFinite(durationValue) && durationValue > 0 ? durationValue : 0) * (Number.isFinite(unitPrice) ? unitPrice : 0));
-    const commission = round2(lineTotal * (RATES[category] || 0));
+    const saleDate = $('saleDate') ? $('saleDate').value : '';
+    const baseFactor = saleDate >= '2027-01-01' && (category === 'services' || category === 'products') ? 0.63 : 1;
+    const commission = round2(lineTotal * baseFactor * (RATES[category] || 0));
     items.push({
       category,
       catalog_item_id: catalogId || null,
